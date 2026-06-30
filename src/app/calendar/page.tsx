@@ -53,27 +53,92 @@ export default function CalendarPage() {
     return events.find((ev) => ev.title === "Completed" && ev.start_datetime?.startsWith(dateStr));
   };
 
+  const playCheckSound = (isChecked: boolean) => {
+    if (typeof window === "undefined") return;
+    try {
+      const AudioContext = window.AudioContext || (window as any).webkitAudioContext;
+      if (!AudioContext) return;
+      const audioCtx = new AudioContext();
+      const now = audioCtx.currentTime;
+      
+      if (isChecked) {
+        // Satisfying positive chime (C5 -> E5 -> G5)
+        const osc = audioCtx.createOscillator();
+        const gainNode = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(523.25, now); // C5
+        osc.frequency.setValueAtTime(659.25, now + 0.08); // E5
+        osc.frequency.setValueAtTime(783.99, now + 0.16); // G5
+        gainNode.gain.setValueAtTime(0.08, now);
+        gainNode.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+        osc.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(now + 0.35);
+      } else {
+        // Soft negative popup pop
+        const osc = audioCtx.createOscillator();
+        const gainNode = audioCtx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(329.63, now); // E4
+        osc.frequency.exponentialRampToValueAtTime(164.81, now + 0.12); // E3
+        gainNode.gain.setValueAtTime(0.08, now);
+        gainNode.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+        osc.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(now + 0.15);
+      }
+    } catch (err) {
+      console.error("Audio error", err);
+    }
+  };
+
   const handleDayCheckToggle = async (date: Date, isChecked: boolean) => {
+    // Play sound asynchronously so it doesn't block the React thread
+    setTimeout(() => playCheckSound(isChecked), 0);
+
     const dateStr = getLocalDateString(date);
+    
     if (isChecked) {
+      // Optimistic update: immediately show checkmark
+      const tempId = `temp-${Date.now()}`;
+      const tempEvent: CalendarEvent = {
+        id: tempId,
+        title: "Completed",
+        start_datetime: `${dateStr}T00:00:00`,
+        all_day: true,
+        created_at: new Date().toISOString()
+      };
+      
+      setEvents((prev) => [...prev, tempEvent]);
+      
       try {
         const created = await calendarApi.create({
           title: "Completed",
           start_datetime: `${dateStr}T00:00:00`,
           all_day: true,
         });
-        setEvents((prev) => [...prev, created]);
+        // Swap temp event for database-persisted event
+        setEvents((prev) => prev.map((ev) => (ev.id === tempId ? created : ev)));
       } catch (err) {
         console.error("Failed to create completed event", err);
+        // Rollback optimistic update
+        setEvents((prev) => prev.filter((ev) => ev.id !== tempId));
       }
     } else {
       const existing = getCompletedEventForDate(date);
       if (existing) {
+        const originalId = existing.id;
+        // Optimistic update: immediately remove checkmark
+        setEvents((prev) => prev.filter((ev) => ev.id !== originalId));
+        
         try {
-          await calendarApi.delete(existing.id);
-          setEvents((prev) => prev.filter((ev) => ev.id !== existing.id));
+          await calendarApi.delete(originalId);
         } catch (err) {
           console.error("Failed to delete completed event", err);
+          // Rollback optimistic update
+          setEvents((prev) => [...prev, existing]);
         }
       }
     }
@@ -147,7 +212,13 @@ export default function CalendarPage() {
     }
   }
 
-  function handleDateClick(arg: { dateStr: string }) {
+  function handleDateClick(arg: { dateStr: string; jsEvent: MouseEvent }) {
+    // Prevent opening modal when clicking on the checkbox or inside it
+    const target = arg.jsEvent.target as HTMLElement;
+    if (target && target.closest('button[title="Mark Day Work Completed"]')) {
+      return;
+    }
+    
     // Open create modal with prefilled date
     setStartDate(`${arg.dateStr}T10:00:00`);
     setEndDate(`${arg.dateStr}T11:00:00`);
@@ -264,7 +335,7 @@ export default function CalendarPage() {
                   }}
                   className={`h-5 w-5 rounded-md border flex items-center justify-center transition-all duration-200 cursor-pointer active:scale-90 shrink-0 ${
                     isChecked
-                      ? "bg-emerald-500 border-emerald-450 text-[#05060f] shadow-[0_0_8px_rgba(16,185,129,0.3)]"
+                      ? "bg-emerald-500 border-emerald-450 text-[#05060f] shadow-[0_0_8px_rgba(16,185,129,0.3)] animate-pop"
                       : "border-slate-800 bg-slate-950/80 text-transparent hover:border-emerald-500/30 hover:bg-slate-900"
                   }`}
                   title="Mark Day Work Completed"
