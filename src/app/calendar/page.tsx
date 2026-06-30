@@ -1,0 +1,462 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import FullCalendar from "@fullcalendar/react";
+import dayGridPlugin from "@fullcalendar/daygrid";
+import timeGridPlugin from "@fullcalendar/timegrid";
+import interactionPlugin from "@fullcalendar/interaction";
+import { calendarApi, CalendarEvent } from "../../services/api";
+import { 
+  Plus, 
+  Trash2, 
+  Clock, 
+  Calendar as CalendarIcon,
+  ArrowLeft,
+  Check
+} from "lucide-react";
+
+export default function CalendarPage() {
+  const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
+
+  // Form values
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const [allDay, setAllDay] = useState(false);
+
+  useEffect(() => {
+    loadEvents();
+  }, []);
+
+  async function loadEvents() {
+    try {
+      const data = await calendarApi.list();
+      setEvents(data);
+    } catch (err) {
+      console.error("Failed to load events", err);
+    }
+  }
+
+  const getLocalDateString = (date: Date) => {
+    const offset = date.getTimezoneOffset();
+    const localDate = new Date(date.getTime() - (offset * 60 * 1000));
+    return localDate.toISOString().split('T')[0];
+  };
+
+  const getCompletedEventForDate = (date: Date) => {
+    const dateStr = getLocalDateString(date);
+    return events.find((ev) => ev.title === "Completed" && ev.start_datetime?.startsWith(dateStr));
+  };
+
+  const handleDayCheckToggle = async (date: Date, isChecked: boolean) => {
+    const dateStr = getLocalDateString(date);
+    if (isChecked) {
+      try {
+        const created = await calendarApi.create({
+          title: "Completed",
+          start_datetime: `${dateStr}T00:00:00`,
+          all_day: true,
+        });
+        setEvents((prev) => [...prev, created]);
+      } catch (err) {
+        console.error("Failed to create completed event", err);
+      }
+    } else {
+      const existing = getCompletedEventForDate(date);
+      if (existing) {
+        try {
+          await calendarApi.delete(existing.id);
+          setEvents((prev) => prev.filter((ev) => ev.id !== existing.id));
+        } catch (err) {
+          console.error("Failed to delete completed event", err);
+        }
+      }
+    }
+  };
+
+  const currentMonthStr = new Date().toISOString().substring(0, 7);
+  const completedThisMonth = events.filter((ev) => ev.title === "Completed" && ev.start_datetime?.startsWith(currentMonthStr)).length;
+
+  // Format events to FullCalendar spec, hiding "Completed" checklist items from rendering as bars
+  const formattedEvents = events
+    .filter((ev) => ev.title !== "Completed")
+    .map((ev) => ({
+      id: ev.id,
+      title: ev.title || "Untitled Event",
+      start: ev.start_datetime,
+      end: ev.end_datetime,
+      allDay: ev.all_day,
+      extendedProps: {
+        description: ev.description,
+      },
+    }));
+
+  async function handleCreateEvent(e: React.FormEvent) {
+    e.preventDefault();
+    if (!title.trim()) return;
+
+    try {
+      const created = await calendarApi.create({
+        title,
+        description: description || undefined,
+        start_datetime: startDate || undefined,
+        end_datetime: endDate || undefined,
+        all_day: allDay,
+      });
+      setEvents([...events, created]);
+      closeAddModal();
+    } catch (err) {
+      console.error("Failed to create event", err);
+    }
+  }
+
+  async function handleUpdateEvent(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedEvent || !title.trim()) return;
+
+    try {
+      const updated = await calendarApi.update(selectedEvent.id, {
+        title,
+        description: description || undefined,
+        start_datetime: startDate || undefined,
+        end_datetime: endDate || undefined,
+        all_day: allDay,
+      });
+      setEvents(events.map((ev) => (ev.id === selectedEvent.id ? updated : ev)));
+      closeEditModal();
+    } catch (err) {
+      console.error("Failed to update event", err);
+    }
+  }
+
+  async function handleDeleteEvent() {
+    if (!selectedEvent) return;
+    if (!confirm("Are you sure you want to delete this event?")) return;
+
+    try {
+      await calendarApi.delete(selectedEvent.id);
+      setEvents(events.filter((ev) => ev.id !== selectedEvent.id));
+      closeEditModal();
+    } catch (err) {
+      console.error("Failed to delete event", err);
+    }
+  }
+
+  function handleDateClick(arg: { dateStr: string }) {
+    // Open create modal with prefilled date
+    setStartDate(`${arg.dateStr}T10:00:00`);
+    setEndDate(`${arg.dateStr}T11:00:00`);
+    setAllDay(false);
+    setTitle("");
+    setDescription("");
+    setShowAddModal(true);
+  }
+
+  function handleEventClick(arg: { event: any }) {
+    const evId = arg.event.id;
+    const ev = events.find((e) => e.id === evId);
+    if (!ev) return;
+
+    setSelectedEvent(ev);
+    setTitle(ev.title || "");
+    setDescription(ev.description || "");
+    setStartDate(ev.start_datetime ? ev.start_datetime.substring(0, 16) : "");
+    setEndDate(ev.end_datetime ? ev.end_datetime.substring(0, 16) : "");
+    setAllDay(ev.all_day);
+    setShowEditModal(true);
+  }
+
+  function closeAddModal() {
+    setShowAddModal(false);
+    setTitle("");
+    setDescription("");
+    setStartDate("");
+    setEndDate("");
+    setAllDay(false);
+  }
+
+  function closeEditModal() {
+    setShowEditModal(false);
+    setSelectedEvent(null);
+    setTitle("");
+    setDescription("");
+    setStartDate("");
+    setEndDate("");
+    setAllDay(false);
+  }
+
+  return (
+    <div className="space-y-6 animate-fade-in-up">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <Link 
+            href="/dashboard"
+            className="group flex items-center justify-center p-2 bg-slate-950/60 border border-slate-800/80 hover:border-emerald-500/30 text-slate-400 hover:text-emerald-450 rounded-xl transition-all shadow-inner shrink-0"
+            title="Back to Dashboard"
+          >
+            <ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-0.5" />
+          </Link>
+          <div>
+            <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight bg-gradient-to-r from-slate-100 to-slate-300 bg-clip-text text-transparent">
+              Calendar Schedule
+            </h1>
+            <div className="flex flex-wrap items-center gap-3 mt-1">
+              <p className="text-slate-400 text-xs md:text-sm font-medium">Manage reviews, work meetings, and deadlines.</p>
+              <span className="px-2.5 py-0.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 font-bold text-[10px] uppercase tracking-wider animate-pulse shrink-0">
+                {completedThisMonth} Days Checked Complete This Month
+              </span>
+            </div>
+          </div>
+        </div>
+        <button
+          onClick={() => {
+            const todayStr = new Date().toISOString().substring(0, 10);
+            setStartDate(`${todayStr}T10:00:00`);
+            setEndDate(`${todayStr}T11:00:00`);
+            setShowAddModal(true);
+          }}
+          className="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl text-xs uppercase tracking-wider transition-all flex items-center gap-1.5 shadow-lg shadow-emerald-500/10 active:scale-[0.98] w-fit"
+        >
+          <Plus className="h-4.5 w-4.5" />
+          <span>New Event</span>
+        </button>
+      </div>
+
+      {/* Calendar Area */}
+      <div className="glass-panel p-4 md:p-6 border border-slate-800/80 rounded-2xl text-slate-200 shadow-2xl">
+        <FullCalendar
+          plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin]}
+          initialView="dayGridMonth"
+          headerToolbar={{
+            left: "prev,next today",
+            center: "title",
+            right: "dayGridMonth,timeGridWeek,timeGridDay",
+          }}
+          events={formattedEvents}
+          editable={true}
+          selectable={true}
+          dateClick={handleDateClick}
+          eventClick={handleEventClick}
+          themeSystem="standard"
+          height="70vh"
+          dayCellContent={(arg) => {
+            const isChecked = !!getCompletedEventForDate(arg.date);
+            return (
+              <div className="flex flex-col items-center justify-center p-2 w-full h-full min-h-[70px] gap-2 select-none">
+                <span className={`text-base md:text-lg font-black transition-all duration-200 ${
+                  isChecked 
+                    ? "text-emerald-450 scale-110" 
+                    : "text-slate-350 hover:text-slate-100"
+                }`}>
+                  {arg.dayNumberText}
+                </span>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleDayCheckToggle(arg.date, !isChecked);
+                  }}
+                  className={`h-5 w-5 rounded-md border flex items-center justify-center transition-all duration-200 cursor-pointer active:scale-90 shrink-0 ${
+                    isChecked
+                      ? "bg-emerald-500 border-emerald-450 text-[#05060f] shadow-[0_0_8px_rgba(16,185,129,0.3)]"
+                      : "border-slate-800 bg-slate-950/80 text-transparent hover:border-emerald-500/30 hover:bg-slate-900"
+                  }`}
+                  title="Mark Day Work Completed"
+                >
+                  <Check className={`h-3.5 w-3.5 stroke-[3px] transition-transform duration-200 ${isChecked ? "scale-100" : "scale-0"}`} />
+                </button>
+              </div>
+            );
+          }}
+          dayCellClassNames={(arg) => {
+            const isChecked = !!getCompletedEventForDate(arg.date);
+            return isChecked ? ["bg-emerald-500/5", "border-emerald-500/20"] : [];
+          }}
+        />
+      </div>
+
+      {/* Add Event Modal */}
+      {showAddModal && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fade-in-up">
+          <div className="w-full max-w-md bg-[#090b16]/95 border border-slate-800 p-6 rounded-2xl shadow-2xl shadow-black/85 backdrop-blur-xl">
+            <h2 className="text-sm font-bold uppercase tracking-wider text-slate-200 mb-4 flex items-center gap-2">
+              <CalendarIcon className="h-4.5 w-4.5 text-emerald-400" />
+              <span>Create Calendar Event</span>
+            </h2>
+            <form onSubmit={handleCreateEvent} className="space-y-4">
+              <div>
+                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Title</label>
+                <input
+                  type="text"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="Event Name"
+                  className="w-full glass-input text-xs"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Description</label>
+                <textarea
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Notes/details..."
+                  className="w-full glass-input text-xs h-20 resize-none"
+                />
+              </div>
+              <div className="flex items-center gap-2 mb-2">
+                <input
+                  type="checkbox"
+                  id="allDayAdd"
+                  checked={allDay}
+                  onChange={(e) => setAllDay(e.target.checked)}
+                  className="rounded border-slate-850 bg-slate-950 text-emerald-500 focus:ring-0 focus:ring-offset-0 h-4 w-4"
+                />
+                <label htmlFor="allDayAdd" className="text-[11px] font-bold uppercase tracking-wider text-slate-450 cursor-pointer">All Day Event</label>
+              </div>
+
+              {!allDay && (
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Start Date/Time</label>
+                    <input
+                      type="datetime-local"
+                      value={startDate}
+                      onChange={(e) => setStartDate(e.target.value)}
+                      className="w-full bg-slate-950/60 border border-slate-800/80 text-slate-350 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-emerald-500/30"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">End Date/Time</label>
+                    <input
+                      type="datetime-local"
+                      value={endDate}
+                      onChange={(e) => setEndDate(e.target.value)}
+                      className="w-full bg-slate-950/60 border border-slate-800/80 text-slate-350 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-emerald-500/30"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2 text-xs">
+                <button
+                  type="button"
+                  onClick={closeAddModal}
+                  className="px-4 py-2 bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200 rounded-xl transition-all"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl transition-all active:scale-[0.98]"
+                >
+                  Create Event
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Event Modal */}
+      {showEditModal && selectedEvent && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fade-in-up">
+          <div className="w-full max-w-md bg-[#090b16]/95 border border-slate-800 p-6 rounded-2xl shadow-2xl shadow-black/85 backdrop-blur-xl">
+            <h2 className="text-sm font-bold uppercase tracking-wider text-slate-200 mb-4 flex items-center gap-2">
+              <Clock className="h-4.5 w-4.5 text-emerald-400" />
+              <span>Edit Calendar Event</span>
+            </h2>
+            <form onSubmit={handleUpdateEvent} className="space-y-4">
+              <div>
+                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Title</label>
+                <input
+                  type="text"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="Event Name"
+                  className="w-full glass-input text-xs"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Description</label>
+                <textarea
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Notes/details..."
+                  className="w-full glass-input text-xs h-20 resize-none"
+                />
+              </div>
+              <div className="flex items-center gap-2 mb-2">
+                <input
+                  type="checkbox"
+                  id="allDayEdit"
+                  checked={allDay}
+                  onChange={(e) => setAllDay(e.target.checked)}
+                  className="rounded border-slate-850 bg-slate-950 text-emerald-500 focus:ring-0 focus:ring-offset-0 h-4 w-4"
+                />
+                <label htmlFor="allDayEdit" className="text-[11px] font-bold uppercase tracking-wider text-slate-450 cursor-pointer">All Day Event</label>
+              </div>
+
+              {!allDay && (
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Start Date/Time</label>
+                    <input
+                      type="datetime-local"
+                      value={startDate}
+                      onChange={(e) => setStartDate(e.target.value)}
+                      className="w-full bg-slate-950/60 border border-slate-800/80 text-slate-350 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-emerald-500/30"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">End Date/Time</label>
+                    <input
+                      type="datetime-local"
+                      value={endDate}
+                      onChange={(e) => setEndDate(e.target.value)}
+                      className="w-full bg-slate-950/60 border border-slate-800/80 text-slate-350 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-emerald-500/30"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="flex justify-between items-center pt-2 text-xs">
+                <button
+                  type="button"
+                  onClick={handleDeleteEvent}
+                  className="px-4 py-2 bg-slate-900 border border-rose-950/20 text-rose-400 hover:bg-rose-950/15 rounded-xl transition-all flex items-center gap-1.5 font-bold uppercase tracking-wider"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  <span>Delete Event</span>
+                </button>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={closeEditModal}
+                    className="px-4 py-2 bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200 rounded-xl transition-all"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl transition-all active:scale-[0.98]"
+                  >
+                    Save
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+    </div>
+  );
+}

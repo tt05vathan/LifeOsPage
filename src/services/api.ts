@@ -1,0 +1,394 @@
+import axios from "axios";
+import { useAuthStore } from "../stores/auth";
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+
+export const api = axios.create({
+  baseURL: API_URL,
+});
+
+// Auto-attach authorization token
+api.interceptors.request.use((config) => {
+  const token = useAuthStore.getState().token;
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+// Global error handler (e.g. redirect to login on 401)
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response && error.response.status === 401) {
+      useAuthStore.getState().logout();
+      if (typeof window !== "undefined" && window.location.pathname !== "/login") {
+        window.location.href = "/login";
+      }
+    }
+    return Promise.reject(error);
+  }
+);
+
+export default api;
+
+// Authentication APIs
+export const authApi = {
+  login: async (name: string, password: string) => {
+    const res = await api.post("/auth/login", { name, password });
+    return res.data; // returns { access_token, role, name }
+  },
+};
+
+// User Profile APIs
+export interface UserProfile {
+  id: string;
+  name: string;
+  email: string;
+  avatar_url: string;
+  role: string;
+  created_at: string;
+}
+export const userApi = {
+  getProfile: async () => {
+    const res = await api.get<UserProfile>("/users/me");
+    return res.data;
+  },
+  updateProfile: async (data: Partial<UserProfile>) => {
+    const res = await api.put<UserProfile>("/users/me", data);
+    return res.data;
+  },
+};
+
+// Notes & Knowledge APIs
+export interface Note {
+  id: string;
+  title: string;
+  content: string;
+  category?: string;
+  collection_name?: string;
+  tags?: string[];
+  is_favorite: boolean;
+  created_at: string;
+  updated_at: string;
+}
+export const notesApi = {
+  list: async () => {
+    const res = await api.get<Note[]>("/notes");
+    return res.data;
+  },
+  get: async (id: string) => {
+    const res = await api.get<Note>(`/notes/${id}`);
+    return res.data;
+  },
+  create: async (data: Partial<Note>) => {
+    const res = await api.post<Note>("/notes", data);
+    return res.data;
+  },
+  update: async (id: string, data: Partial<Note>) => {
+    const res = await api.put<Note>(`/notes/${id}`, data);
+    return res.data;
+  },
+  delete: async (id: string) => {
+    await api.delete(`/notes/${id}`);
+  },
+  importMarkdown: async (formData: FormData) => {
+    const res = await api.post<Note>("/notes/import-markdown", formData, {
+      headers: {
+        "Content-Type": "multipart/form-data",
+      },
+    });
+    return res.data;
+  },
+};
+
+export const knowledgeApi = {
+  list: async () => {
+    const res = await api.get<Note[]>("/knowledge");
+    return res.data;
+  },
+  get: async (id: string) => {
+    const res = await api.get<Note>(`/knowledge/${id}`);
+    return res.data;
+  },
+  create: async (data: Partial<Note>) => {
+    const res = await api.post<Note>("/knowledge", data);
+    return res.data;
+  },
+  update: async (id: string, data: Partial<Note>) => {
+    const res = await api.put<Note>(`/knowledge/${id}`, data);
+    return res.data;
+  },
+  delete: async (id: string) => {
+    await api.delete(`/knowledge/${id}`);
+  },
+  getCollections: async () => {
+    const res = await api.get<string[]>("/knowledge/collections");
+    return res.data;
+  },
+  getByCollection: async (name: string) => {
+    const res = await api.get<Note[]>(`/knowledge/collection/${name}`);
+    return res.data;
+  },
+};
+
+// Tasks APIs
+export interface TaskLog {
+  id: string;
+  task_id: string;
+  completed_date: string;
+}
+export interface Task {
+  id: string;
+  title: string;
+  description?: string;
+  due_date?: string;
+  priority?: string;
+  status: string;
+  completed: boolean;
+  created_at: string;
+  logs: TaskLog[];
+}
+export const tasksApi = {
+  list: async () => {
+    const res = await api.get<Task[]>("/tasks");
+    return res.data;
+  },
+  create: async (data: Partial<Task>) => {
+    const res = await api.post<Task>("/tasks", data);
+    return res.data;
+  },
+  update: async (id: string, data: Partial<Task>) => {
+    const res = await api.put<Task>(`/tasks/${id}`, data);
+    return res.data;
+  },
+  delete: async (id: string) => {
+    await api.delete(`/tasks/${id}`);
+  },
+  complete: async (id: string) => {
+    const res = await api.post<Task>(`/tasks/${id}/complete`);
+    return res.data;
+  },
+  uncomplete: async (id: string) => {
+    const res = await api.post<Task>(`/tasks/${id}/uncomplete`);
+    return res.data;
+  },
+};
+
+// Calendar APIs
+export interface CalendarEvent {
+  id: string;
+  title?: string;
+  description?: string;
+  start_datetime?: string;
+  end_datetime?: string;
+  all_day: boolean;
+  created_at: string;
+}
+export const calendarApi = {
+  list: async () => {
+    const res = await api.get<CalendarEvent[]>("/events");
+    return res.data;
+  },
+  create: async (data: Partial<CalendarEvent>) => {
+    const res = await api.post<CalendarEvent>("/events", data);
+    return res.data;
+  },
+  update: async (id: string, data: Partial<CalendarEvent>) => {
+    const res = await api.put<CalendarEvent>(`/events/${id}`, data);
+    return res.data;
+  },
+  delete: async (id: string) => {
+    await api.delete(`/events/${id}`);
+  },
+};
+
+// Journal APIs
+export interface JournalEntry {
+  id: string;
+  title?: string;
+  content?: string;
+  mood?: string;
+  created_at: string;
+}
+export const journalApi = {
+  list: async () => {
+    const res = await api.get<JournalEntry[]>("/journal");
+    return res.data;
+  },
+  create: async (data: Partial<JournalEntry>) => {
+    const res = await api.post<JournalEntry>("/journal", data);
+    return res.data;
+  },
+  update: async (id: string, data: Partial<JournalEntry>) => {
+    const res = await api.put<JournalEntry>(`/journal/${id}`, data);
+    return res.data;
+  },
+  delete: async (id: string) => {
+    await api.delete(`/journal/${id}`);
+  },
+};
+
+// Secret Notes APIs
+export interface SecretNote {
+  id: string;
+  title?: string;
+  content?: string;
+  created_at: string;
+}
+export const secretNotesApi = {
+  list: async () => {
+    const res = await api.get<SecretNote[]>("/secret-notes");
+    return res.data;
+  },
+  get: async (id: string) => {
+    const res = await api.get<SecretNote>(`/secret-notes/${id}`);
+    return res.data;
+  },
+  create: async (data: Partial<SecretNote>) => {
+    const res = await api.post<SecretNote>("/secret-notes", data);
+    return res.data;
+  },
+  update: async (id: string, data: Partial<SecretNote>) => {
+    const res = await api.put<SecretNote>(`/secret-notes/${id}`, data);
+    return res.data;
+  },
+  delete: async (id: string) => {
+    await api.delete(`/secret-notes/${id}`);
+  },
+};
+
+// Habits APIs
+export interface HabitLog {
+  id: string;
+  habit_id: string;
+  completed_date: string;
+}
+export interface Habit {
+  id: string;
+  name: string;
+  created_at: string;
+  logs: HabitLog[];
+  streak: number;
+}
+export const habitsApi = {
+  list: async () => {
+    const res = await api.get<Habit[]>("/habits");
+    return res.data;
+  },
+  create: async (data: Partial<Habit>) => {
+    const res = await api.post<Habit>("/habits", data);
+    return res.data;
+  },
+  check: async (id: string) => {
+    const res = await api.post<Habit>(`/habits/${id}/check`);
+    return res.data;
+  },
+  uncheck: async (id: string) => {
+    const res = await api.post<Habit>(`/habits/${id}/uncheck`);
+    return res.data;
+  },
+  delete: async (id: string) => {
+    await api.delete(`/habits/${id}`);
+  },
+};
+
+// Goals APIs
+export interface Goal {
+  id: string;
+  title: string;
+  target_value?: number;
+  current_value: number;
+  created_at: string;
+}
+export const goalsApi = {
+  list: async () => {
+    const res = await api.get<Goal[]>("/goals");
+    return res.data;
+  },
+  create: async (data: Partial<Goal>) => {
+    const res = await api.post<Goal>("/goals", data);
+    return res.data;
+  },
+  update: async (id: string, data: Partial<Goal>) => {
+    const res = await api.put<Goal>(`/goals/${id}`, data);
+    return res.data;
+  },
+  delete: async (id: string) => {
+    await api.delete(`/goals/${id}`);
+  },
+};
+
+// Dashboard Summary APIs
+export interface DashboardSummary {
+  pending_tasks: number;
+  completed_today: number;
+  upcoming_events: number;
+  journal_entries: number;
+  habit_streak: number;
+  goal_progress: number;
+  knowledge_notes: number;
+  knowledge_collections: number;
+  recent_knowledge_notes: number;
+}
+export const dashboardApi = {
+  getSummary: async () => {
+    const res = await api.get<DashboardSummary>("/dashboard");
+    return res.data;
+  },
+};
+
+// Global Search APIs
+export interface SearchResult {
+  id: string;
+  type: string;
+  title: string;
+  snippet?: string;
+}
+export const searchApi = {
+  query: async (q: string) => {
+    const res = await api.get<SearchResult[]>(`/search?q=${encodeURIComponent(q)}`);
+    return res.data;
+  },
+};
+
+// Expense Tracker APIs
+export interface ExpenseTransaction {
+  id: string;
+  type: "credit" | "debit";
+  amount: number;
+  payer: "Me" | "Friend" | "Joint Account";
+  category: string;
+  description?: string;
+  date: string;
+  created_at: string;
+}
+export interface ExpenseSummary {
+  total_credits: number;
+  total_debits: number;
+  credits_by_me: number;
+  credits_by_friend: number;
+  joint_account_balance: number;
+  net_balance_status: string;
+  net_balance_amount: number;
+}
+export const expensesApi = {
+  list: async (year?: number, month?: number) => {
+    const params = year && month ? `?year=${year}&month=${month}` : "";
+    const res = await api.get<ExpenseTransaction[]>(`/expenses${params}`);
+    return res.data;
+  },
+  create: async (data: Partial<ExpenseTransaction>) => {
+    const res = await api.post<ExpenseTransaction>("/expenses", data);
+    return res.data;
+  },
+  delete: async (id: string) => {
+    await api.delete(`/expenses/${id}`);
+  },
+  getSummary: async (year?: number, month?: number) => {
+    const params = year && month ? `?year=${year}&month=${month}` : "";
+    const res = await api.get<ExpenseSummary>(`/expenses/summary${params}`);
+    return res.data;
+  },
+};
+

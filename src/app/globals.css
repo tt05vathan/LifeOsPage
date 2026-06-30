@@ -1,26 +1,427 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Inter:wght@300;400;500;600;700&display=swap');
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --background: #05060f;
+  --foreground: #f3f4f6;
+  --font-sans: 'Inter', sans-serif;
+  --font-display: 'Plus Jakarta Sans', sans-serif;
 }
 
 body {
-  background: var(--background);
+  background-color: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+  background-image: 
+    radial-gradient(at 0% 0%, rgba(16, 185, 129, 0.05) 0px, transparent 50%),
+    radial-gradient(at 100% 0%, rgba(99, 102, 241, 0.05) 0px, transparent 50%),
+    radial-gradient(at 50% 100%, rgba(244, 63, 94, 0.03) 0px, transparent 50%);
+  background-attachment: fixed;
 }
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-display);
+}
+
+/* Custom Scrollbars */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(3, 7, 18, 0.5);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(30, 41, 59, 0.8);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(16, 185, 129, 0.4);
+}
+
+/* Glassmorphism Styles */
+.glass-panel {
+  background: rgba(15, 23, 42, 0.4);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.glass-card {
+  background: rgba(13, 14, 28, 0.5);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.04);
+  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.glass-card:hover {
+  border-color: rgba(16, 185, 129, 0.2);
+  box-shadow: 0 12px 40px 0 rgba(16, 185, 129, 0.08);
+  transform: translateY(-2px);
+}
+
+.glass-card-rose:hover {
+  border-color: rgba(244, 63, 94, 0.2);
+  box-shadow: 0 12px 40px 0 rgba(244, 63, 94, 0.08);
+}
+
+.glass-card-indigo:hover {
+  border-color: rgba(99, 102, 241, 0.2);
+  box-shadow: 0 12px 40px 0 rgba(99, 102, 241, 0.08);
+}
+
+/* Custom Interactive Inputs */
+.glass-input {
+  background: rgba(5, 6, 15, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  color: #f3f4f6;
+  border-radius: 10px;
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+  transition: all 0.2s ease-in-out;
+}
+.glass-input:focus {
+  outline: none;
+  border-color: rgba(16, 185, 129, 0.4);
+  background: rgba(5, 6, 15, 0.85);
+  box-shadow: 0 0 15px rgba(16, 185, 129, 0.1);
+}
+
+.glass-input-rose:focus {
+  border-color: rgba(244, 63, 94, 0.4);
+  box-shadow: 0 0 15px rgba(244, 63, 94, 0.1);
+}
+
+/* Custom Animations */
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in-up {
+  animation: fadeInUp 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Calendar Styling Overrides */
+.fc {
+  --fc-border-color: rgba(255, 255, 255, 0.06) !important;
+  --fc-page-bg-color: transparent !important;
+  --fc-neutral-bg-color: rgba(5, 6, 15, 0.3) !important;
+}
+.fc-theme-standard td, .fc-theme-standard th {
+  border-color: rgba(255, 255, 255, 0.06) !important;
+}
+.fc .fc-button-primary {
+  background-color: rgba(15, 23, 42, 0.6) !important;
+  border-color: rgba(255, 255, 255, 0.06) !important;
+  color: #94a3b8 !important;
+  font-family: var(--font-display);
+  font-weight: 600 !important;
+  font-size: 0.75rem !important;
+  border-radius: 8px !important;
+  padding: 6px 12px !important;
+  transition: all 0.2s ease !important;
+  backdrop-filter: blur(8px);
+}
+.fc .fc-button-primary:hover {
+  background-color: rgba(30, 41, 59, 0.8) !important;
+  color: #f8fafc !important;
+  border-color: rgba(16, 185, 129, 0.3) !important;
+}
+.fc .fc-button-active {
+  background-color: rgba(16, 185, 129, 0.2) !important;
+  border-color: rgba(16, 185, 129, 0.4) !important;
+  color: #10b981 !important;
+  font-weight: 750 !important;
+}
+.fc .fc-col-header-cell-cushion {
+  color: #94a3b8 !important;
+  font-size: 0.75rem !important;
+  font-weight: 700 !important;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.fc .fc-daygrid-day-number {
+  color: #cbd5e1 !important;
+  font-size: 0.75rem !important;
+  font-weight: 500;
+  padding: 8px !important;
+}
+.fc .fc-toolbar-title {
+  color: #f1f5f9 !important;
+  font-family: var(--font-display);
+  font-size: 1.2rem !important;
+  font-weight: 700 !important;
+}
+.fc-day-today {
+  background-color: rgba(16, 185, 129, 0.04) !important;
+}
+.fc-event {
+  border-radius: 6px !important;
+  padding: 2px 4px !important;
+  font-size: 0.7rem !important;
+  font-weight: 600 !important;
+  background-color: rgba(99, 102, 241, 0.15) !important;
+  border: 1px solid rgba(99, 102, 241, 0.3) !important;
+  color: #a5b4fc !important;
+  transition: all 0.2s ease;
+}
+.fc-event:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.2);
+  filter: brightness(1.1);
+}
+
+/* Custom Particle Burst & Completion Pop Animations */
+@keyframes particle-burst {
+  0% {
+    transform: translate(-50%, -50%) translate(0, 0) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -50%) translate(var(--dx), var(--dy)) scale(0.1);
+    opacity: 0;
+  }
+}
+
+.animate-particle {
+  position: fixed;
+  pointer-events: none;
+  z-index: 9999;
+  border-radius: 50%;
+  animation: particle-burst 0.7s cubic-bezier(0.1, 0.8, 0.3, 1) forwards;
+}
+
+@keyframes pop {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.3); }
+  100% { transform: scale(1); }
+}
+
+.animate-pop {
+  animation: pop 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.2s ease-in-out forwards;
+}
+
+/* Fullscreen Notes View Layout Overrides */
+body.notes-fullscreen aside,
+body.notes-fullscreen header {
+  display: none !important;
+}
+body.notes-fullscreen main {
+  margin-left: 0 !important;
+  padding: 0 !important;
+  max-width: 100% !important;
+}
+
+/* FullCalendar Month View Centering overrides */
+.fc .fc-daygrid-day-top {
+  flex-direction: row !important;
+  justify-content: center !important;
+  align-items: center !important;
+  width: 100% !important;
+  padding: 6px 0 !important;
+}
+.fc .fc-daygrid-day-frame {
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  align-items: center !important;
+  min-height: 85px !important;
+}
+
+/* Obsidian-like Colored Markdown Preview Layout */
+.obsidian-preview {
+  color: #c9d1d9 !important;
+}
+
+/* Headers with premium Obsidian color theme */
+.obsidian-preview h1 {
+  color: #ff7b72 !important; /* Soft Coral Red */
+  font-weight: 900 !important;
+  border-bottom: 1px solid rgba(240, 246, 252, 0.15) !important;
+  padding-bottom: 0.35em !important;
+  margin-top: 1.6em !important;
+  margin-bottom: 0.6em !important;
+}
+
+.obsidian-preview h2 {
+  color: #79c0ff !important; /* Pastel Blue */
+  font-weight: 800 !important;
+  border-bottom: 1px solid rgba(240, 246, 252, 0.08) !important;
+  padding-bottom: 0.25em !important;
+  margin-top: 1.4em !important;
+  margin-bottom: 0.5em !important;
+}
+
+.obsidian-preview h3 {
+  color: #58a6ff !important; /* Sky Blue */
+  font-weight: 700 !important;
+  margin-top: 1.3em !important;
+  margin-bottom: 0.4em !important;
+}
+
+.obsidian-preview h4 {
+  color: #ff9b50 !important; /* Amber Orange */
+  font-weight: 600 !important;
+  margin-top: 1.1em !important;
+  margin-bottom: 0.3em !important;
+}
+
+.obsidian-preview h5,
+.obsidian-preview h6 {
+  color: #d2a8ff !important; /* Soft Lavender Purple */
+  font-weight: 600 !important;
+  margin-top: 1em !important;
+}
+
+/* Bold text */
+.obsidian-preview strong {
+  color: #f0f6fc !important;
+  font-weight: 800 !important;
+}
+
+/* Accent Links */
+.obsidian-preview a {
+  color: #58a6ff !important;
+  text-decoration: none !important;
+  border-bottom: 1px dashed rgba(88, 166, 255, 0.4) !important;
+  transition: all 0.2s ease !important;
+}
+
+.obsidian-preview a:hover {
+  color: #79c0ff !important;
+  border-bottom: 1px solid #79c0ff !important;
+  background-color: rgba(88, 166, 255, 0.08) !important;
+}
+
+/* Code Syntax & Snippets Formatting */
+.obsidian-preview code {
+  color: #ff7b72 !important; /* Coral Pink Code */
+  background-color: rgba(110, 118, 129, 0.18) !important;
+  padding: 0.22em 0.45em !important;
+  border-radius: 6px !important;
+  font-family: ui-monospace, SFMono-Regular, SF Mono, Menlo, Consolas, monospace !important;
+  font-size: 85% !important;
+  font-weight: 400 !important;
+}
+
+/* Prevent double coding highlights in pre code blocks */
+.obsidian-preview pre code {
+  color: #e6edf3 !important;
+  background-color: transparent !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  font-size: 90% !important;
+}
+
+/* Clean dark block pre layouts */
+.obsidian-preview pre {
+  background-color: #0d1117 !important; /* Deep charcoal */
+  border: 1px solid rgba(48, 54, 61, 0.8) !important;
+  border-radius: 12px !important;
+  padding: 16px !important;
+  overflow-x: auto !important;
+  margin: 1.3em 0 !important;
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.6) !important;
+}
+
+/* Accent Blockquotes */
+.obsidian-preview blockquote {
+  border-left: 4px solid #58a6ff !important; /* Sky Blue accent border */
+  color: #8b949e !important;
+  background-color: rgba(22, 27, 34, 0.35) !important;
+  padding: 10px 18px !important;
+  margin: 1.3em 0 !important;
+  border-radius: 0 8px 8px 0 !important;
+  font-style: italic !important;
+}
+
+/* lists styling */
+.obsidian-preview ul {
+  list-style-type: disc !important;
+  padding-left: 20px !important;
+}
+
+.obsidian-preview ol {
+  list-style-type: decimal !important;
+  padding-left: 20px !important;
+}
+
+.obsidian-preview li {
+  margin-bottom: 0.45em !important;
+}
+
+/* Accented list bullets */
+.obsidian-preview ul::marker,
+.obsidian-preview li::marker {
+  color: #58a6ff !important;
+}
+
+/* Inline markdown highlights */
+.obsidian-preview mark {
+  background-color: rgba(242, 201, 76, 0.22) !important;
+  color: #f2c94c !important;
+  padding: 0.12em 0.3em !important;
+  border-radius: 4px !important;
+}
+
+/* Divider horizontal lines */
+.obsidian-preview hr {
+  height: 1px !important;
+  background-color: rgba(48, 54, 61, 0.7) !important;
+  border: none !important;
+  margin: 2.2em 0 !important;
+}
+
+/* Obsidian-style Tables */
+.obsidian-preview table {
+  width: 100% !important;
+  border-collapse: collapse !important;
+  margin: 1.5em 0 !important;
+  font-size: 90% !important;
+}
+
+.obsidian-preview th {
+  background-color: rgba(110, 118, 129, 0.12) !important;
+  color: #ff9b50 !important; /* Soft Amber Columns */
+  font-weight: 700 !important;
+  border: 1px solid rgba(48, 54, 61, 0.8) !important;
+  padding: 8px 12px !important;
+  text-align: left !important;
+}
+
+.obsidian-preview td {
+  border: 1px solid rgba(48, 54, 61, 0.4) !important;
+  padding: 8px 12px !important;
+  color: #c9d1d9 !important;
+}
+
+.obsidian-preview tr:nth-child(even) {
+  background-color: rgba(110, 118, 129, 0.04) !important;
+}
+
+.obsidian-preview tr:hover {
+  background-color: rgba(110, 118, 129, 0.08) !important;
+}
+
+
+
+
