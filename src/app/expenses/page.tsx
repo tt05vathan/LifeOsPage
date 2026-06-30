@@ -67,7 +67,7 @@ export default function ExpensesPage() {
   // Update default payer when type changes
   useEffect(() => {
     if (type === "credit") {
-      setPayer("Me");
+      setPayer("Vat");
       setCategory("Salary Funding");
     } else {
       setPayer("Joint Account");
@@ -101,10 +101,10 @@ export default function ExpensesPage() {
       // Map personal funding to credit+debit backend trigger values
       let apiPayer = payer;
       if (type === "debit") {
-        if (payer === "Me (Personal)") {
-          apiPayer = "Me";
-        } else if (payer === "Friend (Personal)") {
-          apiPayer = "Friend";
+        if (payer === "Vat (Personal)") {
+          apiPayer = "Vat";
+        } else if (payer === "Sagar (Personal)") {
+          apiPayer = "Sagar";
         }
       }
 
@@ -143,8 +143,8 @@ export default function ExpensesPage() {
 
   const getPayerColor = (p: string) => {
     switch (p) {
-      case "Me": return "text-emerald-400 bg-emerald-500/10 border-emerald-500/20";
-      case "Friend": return "text-cyan-400 bg-cyan-500/10 border-cyan-500/20";
+      case "Vat": return "text-emerald-400 bg-emerald-500/10 border-emerald-500/20";
+      case "Sagar": return "text-cyan-400 bg-cyan-500/10 border-cyan-500/20";
       case "Joint Account": return "text-violet-400 bg-violet-500/10 border-violet-500/20";
       default: return "text-slate-400 bg-slate-800/10 border-slate-700/25";
     }
@@ -231,13 +231,13 @@ export default function ExpensesPage() {
       {/* Settlement Alert Box */}
       {summary && summary.net_balance_amount > 0 && (
         <div className={`p-4.5 rounded-2xl border transition-all animate-pop flex flex-col sm:flex-row items-center justify-between gap-4 w-full shadow-lg ${
-          summary.net_balance_status === "Friend owes you"
+          summary.net_balance_status === "Sagar owes Vat"
             ? "bg-emerald-950/20 border-emerald-550/30 text-emerald-300 shadow-emerald-500/5"
             : "bg-rose-950/15 border-rose-550/20 text-rose-300 shadow-rose-500/5"
         }`}>
           <div className="flex items-center gap-3">
             <div className={`h-9 w-9 rounded-xl flex items-center justify-center border shrink-0 ${
-              summary.net_balance_status === "Friend owes you"
+              summary.net_balance_status === "Sagar owes Vat"
                 ? "bg-emerald-500/10 border-emerald-500/25 text-emerald-400"
                 : "bg-rose-500/10 border-rose-500/25 text-rose-400"
             }`}>
@@ -246,9 +246,9 @@ export default function ExpensesPage() {
             <div>
               <p className="text-xs font-bold uppercase tracking-wider">Settlement Calculation</p>
               <h3 className="text-sm font-semibold mt-0.5">
-                {summary.net_balance_status === "Friend owes you" 
-                  ? `Your friend owes you ₹${summary.net_balance_amount.toFixed(2)} to settle up.`
-                  : `You owe your friend ₹${summary.net_balance_amount.toFixed(2)} to settle up.`}
+                {summary.net_balance_status === "Sagar owes Vat" 
+                  ? `Sagar owes Vat ₹${summary.net_balance_amount.toFixed(2)} to settle up.`
+                  : `Vat owes Sagar ₹${summary.net_balance_amount.toFixed(2)} to settle up.`}
               </h3>
             </div>
           </div>
@@ -287,9 +287,9 @@ export default function ExpensesPage() {
         {/* Credits by Me */}
         <div className="glass-panel p-5 border border-slate-800/80 rounded-2xl flex items-center justify-between shadow-lg relative overflow-hidden group">
           <div className="space-y-1 z-10">
-            <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">My Monthly Credits</p>
+            <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Vat Monthly Credits</p>
             <h2 className="text-2xl font-black text-slate-100">₹{summary?.credits_by_me.toFixed(2) || "0.00"}</h2>
-            <p className="text-[10px] text-slate-400 font-medium">My month contribution</p>
+            <p className="text-[10px] text-slate-400 font-medium">Vat's contribution</p>
           </div>
           <div className="h-10 w-10 bg-emerald-500/15 border border-emerald-500/25 text-emerald-400 rounded-xl flex items-center justify-center shrink-0 z-10">
             <User className="h-5 w-5" />
@@ -299,9 +299,9 @@ export default function ExpensesPage() {
         {/* Credits by Friend */}
         <div className="glass-panel p-5 border border-slate-800/80 rounded-2xl flex items-center justify-between shadow-lg relative overflow-hidden group">
           <div className="space-y-1 z-10">
-            <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Friend Monthly Credits</p>
+            <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Sagar Monthly Credits</p>
             <h2 className="text-2xl font-black text-slate-100">₹{summary?.credits_by_friend.toFixed(2) || "0.00"}</h2>
-            <p className="text-[10px] text-slate-400 font-medium">Friend month contribution</p>
+            <p className="text-[10px] text-slate-400 font-medium">Sagar's contribution</p>
           </div>
           <div className="h-10 w-10 bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 rounded-xl flex items-center justify-center shrink-0 z-10">
             <Users className="h-5 w-5" />
@@ -505,14 +505,14 @@ export default function ExpensesPage() {
                   >
                     {type === "credit" ? (
                       <>
-                        <option value="Me">Me (My contribution)</option>
-                        <option value="Friend">Friend (Roommate contribution)</option>
+                        <option value="Vat">Vat (My contribution)</option>
+                        <option value="Sagar">Sagar (Roommate contribution)</option>
                       </>
                     ) : (
                       <>
                         <option value="Joint Account">Joint Shared Account</option>
-                        <option value="Me (Personal)">Me (My Personal Account)</option>
-                        <option value="Friend (Personal)">Friend (Friend Personal Account)</option>
+                        <option value="Vat (Personal)">Vat (My Personal Account)</option>
+                        <option value="Sagar (Personal)">Sagar (Friend Personal Account)</option>
                       </>
                     )}
                   </select>
