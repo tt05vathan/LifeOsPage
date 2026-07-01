@@ -43,7 +43,6 @@ export default function SecretNotesPage() {
     setPasswordError("");
 
     const token = useAuthStore.getState().token;
-    const name = useAuthStore.getState().name || "";
     
     if (!token) {
       setPasswordError("Session expired. Please log in again.");
@@ -52,11 +51,11 @@ export default function SecretNotesPage() {
 
     import("../../services/api").then(async ({ authApi }) => {
       try {
-        await authApi.login(name, password);
+        await authApi.verifyVault(password);
         setIsUnlocked(true);
         loadSecretNotes();
       } catch (err) {
-        setPasswordError("Incorrect master password. Access denied.");
+        setPasswordError("Incorrect master passcode. Access denied.");
         setPassword(""); // Clear password field on error
       }
     });
@@ -165,7 +164,7 @@ export default function SecretNotesPage() {
             </div>
             <h2 className="text-base font-bold uppercase tracking-wider text-slate-200">Vault Session Locked</h2>
             <p className="text-slate-550 text-[10px] uppercase font-bold tracking-wider mt-1.5 max-w-xs leading-relaxed">
-              Decryption keys are encrypted in PostgreSQL. Dial your security passcode.
+              Decryption keys are encrypted. Enter the Master Vault Passcode to unlock.
             </p>
           </div>
 
@@ -175,7 +174,7 @@ export default function SecretNotesPage() {
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="ENTER ACCESS CODE"
+                placeholder="ENTER VAULT PASSCODE"
                 className="w-full glass-input pr-10 text-center tracking-widest text-sm focus:border-rose-500/40 font-mono bg-slate-950/80 border-slate-850"
                 required
               />

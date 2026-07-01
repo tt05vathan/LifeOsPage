@@ -21,9 +21,12 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response && error.response.status === 401) {
-      useAuthStore.getState().logout();
-      if (typeof window !== "undefined" && window.location.pathname !== "/login") {
-        window.location.href = "/login";
+      const isAuthRequest = error.config?.url?.endsWith("/auth/login") || error.config?.url?.endsWith("/auth/verify-vault");
+      if (!isAuthRequest) {
+        useAuthStore.getState().logout();
+        if (typeof window !== "undefined" && window.location.pathname !== "/login") {
+          window.location.href = "/login";
+        }
       }
     }
     return Promise.reject(error);
@@ -37,6 +40,10 @@ export const authApi = {
   login: async (name: string, password: string) => {
     const res = await api.post("/auth/login", { name, password });
     return res.data; // returns { access_token, role, name }
+  },
+  verifyVault: async (passcode: string) => {
+    const res = await api.post("/auth/verify-vault", { passcode });
+    return res.data;
   },
 };
 
