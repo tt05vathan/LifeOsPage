@@ -163,7 +163,7 @@ export default function SecretNotesPage() {
               </div>
             </div>
             <h2 className="text-base font-bold uppercase tracking-wider text-slate-200">Vault Session Locked</h2>
-            <p className="text-slate-550 text-[10px] uppercase font-bold tracking-wider mt-1.5 max-w-xs leading-relaxed">
+            <p className="text-slate-500 text-[10px] uppercase font-bold tracking-wider mt-1.5 max-w-xs leading-relaxed">
               Decryption keys are encrypted. Enter the Master Vault Passcode to unlock.
             </p>
           </div>
@@ -175,7 +175,7 @@ export default function SecretNotesPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="ENTER VAULT PASSCODE"
-                className="w-full glass-input pr-10 text-center tracking-widest text-sm focus:border-rose-500/40 font-mono bg-slate-950/80 border-slate-850"
+                className="w-full glass-input pr-10 text-center tracking-widest text-sm focus:border-rose-500/40 font-mono bg-slate-950/80 border-slate-800"
                 required
               />
               <div className="absolute right-3.5 top-3 text-slate-500">
@@ -197,7 +197,7 @@ export default function SecretNotesPage() {
                   type="button"
                   key={num}
                   onClick={() => handleKeypadPress(num)}
-                  className="h-11 w-11 rounded-full bg-slate-950 border border-slate-850 hover:border-rose-500/30 hover:bg-rose-950/5 active:scale-95 flex items-center justify-center text-xs font-bold text-slate-350 transition-all"
+                  className="h-11 w-11 rounded-full bg-slate-950 border border-slate-800 hover:border-rose-500/30 hover:bg-rose-950/5 active:scale-95 flex items-center justify-center text-xs font-bold text-slate-350 transition-all"
                 >
                   {num}
                 </button>
@@ -212,7 +212,7 @@ export default function SecretNotesPage() {
               <button
                 type="button"
                 onClick={() => handleKeypadPress("0")}
-                className="h-11 w-11 rounded-full bg-slate-950 border border-slate-855 hover:border-rose-500/30 hover:bg-rose-950/5 active:scale-95 flex items-center justify-center text-xs font-bold text-slate-350 transition-all"
+                className="h-11 w-11 rounded-full bg-slate-950 border border-slate-800 hover:border-rose-500/30 hover:bg-rose-950/5 active:scale-95 flex items-center justify-center text-xs font-bold text-slate-350 transition-all"
               >
                 0
               </button>
@@ -321,7 +321,7 @@ export default function SecretNotesPage() {
               {selectedNote && (
                 <button
                   onClick={() => handleDelete(selectedNote.id)}
-                  className="p-2 bg-slate-950 border border-slate-800/80 hover:bg-rose-950/20 hover:border-rose-900/30 text-slate-400 hover:text-rose-455 rounded-xl transition-all"
+                  className="p-2 bg-slate-950 border border-slate-800/80 hover:bg-rose-950/20 hover:border-rose-900/30 text-slate-400 hover:text-rose-400 rounded-xl transition-all"
                   title="Delete Securely"
                 >
                   <Trash2 className="h-4 w-4" />
@@ -329,7 +329,12 @@ export default function SecretNotesPage() {
               )}
               <button
                 onClick={handleSave}
-                className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl transition-all flex items-center gap-1.5 text-xs uppercase tracking-wider shadow-md shadow-emerald-500/10 active:scale-[0.98]"
+                disabled={!title.trim() || !content.trim()}
+                className={`px-4 py-2 font-bold rounded-xl transition-all flex items-center gap-1.5 text-xs uppercase tracking-wider shadow-md active:scale-[0.98] ${
+                  !title.trim() || !content.trim()
+                    ? "bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700/50"
+                    : "bg-emerald-500 hover:bg-emerald-400 text-[#05060f] shadow-emerald-500/10"
+                }`}
               >
                 <Save className="h-4 w-4" />
                 <span>Save Securely</span>
@@ -338,16 +343,21 @@ export default function SecretNotesPage() {
           </div>
 
           <div className="flex-1 flex flex-col overflow-hidden p-5 space-y-4 bg-[#090b16]/10">
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => {
-                setTitle(e.target.value);
-                setIsEditing(true);
-              }}
-              placeholder="Secret Title"
-              className="glass-input py-2.5 px-4 border-slate-800/80 text-xs font-bold focus:border-rose-500/40 text-slate-250 shrink-0"
-            />
+            <div className="flex flex-col gap-1.5 shrink-0 animate-fade-in">
+              <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
+                <span>Secret Note Title</span>
+              </label>
+              <input
+                type="text"
+                value={title}
+                onChange={(e) => {
+                  setTitle(e.target.value);
+                  setIsEditing(true);
+                }}
+                placeholder="Enter secret title..."
+                className="glass-input py-2.5 px-4 border-slate-800/80 text-xs font-bold focus:border-rose-500/40 text-slate-200 shrink-0 bg-slate-950/40 hover:border-slate-700/50"
+              />
+            </div>
 
             <div className="flex-1 relative border border-slate-800/80 rounded-xl bg-slate-950/40 shadow-inner flex flex-col">
               
@@ -380,7 +390,7 @@ export default function SecretNotesPage() {
                 placeholder="Write passwords, keys, or sensitive text here..."
                 style={{
                   WebkitTextSecurity: revealedNoteIds[selectedNote?.id || "temp"] ? "none" : "disc",
-                } as any}
+                } as { WebkitTextSecurity: "none" | "disc" }}
                 className="w-full h-full bg-transparent p-4 pr-24 text-slate-300 font-mono text-xs focus:outline-none resize-none overflow-y-auto leading-relaxed custom-scrollbar"
               />
             </div>
