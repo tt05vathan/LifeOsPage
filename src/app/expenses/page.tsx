@@ -154,6 +154,8 @@ export default function ExpensesPage() {
     switch (cat) {
       case "Rent": return "text-rose-400 bg-rose-500/10 border-rose-500/20";
       case "Groceries": return "text-amber-400 bg-amber-500/10 border-amber-500/20";
+      case "Food": return "text-orange-400 bg-orange-500/10 border-orange-500/20";
+      case "Curd": return "text-teal-400 bg-teal-500/10 border-teal-500/20";
       case "Utilities":
       case "Electricity":
       case "Water":
@@ -535,6 +537,8 @@ export default function ExpensesPage() {
                       <>
                         <option value="Rent">Rent</option>
                         <option value="Groceries">Groceries</option>
+                        <option value="Food">Food</option>
+                        <option value="Curd">Curd</option>
                         <option value="Electricity">Electricity</option>
                         <option value="Internet">Internet</option>
                         <option value="Water">Water</option>

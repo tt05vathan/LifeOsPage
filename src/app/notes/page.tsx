@@ -34,6 +34,10 @@ export default function NotesPage() {
   const [viewMode, setViewMode] = useState<"edit" | "preview">("edit");
   const [isFullScreen, setIsFullScreen] = useState(false);
   
+  // Filtering states
+  const [categoryFilter, setCategoryFilter] = useState<"All" | "Personal" | "Work">("All");
+  const [collectionFilter, setCollectionFilter] = useState<string>("All");
+  
   // Import Markdown states
   const [importFile, setImportFile] = useState<File | null>(null);
   const [importCollection, setImportCollection] = useState("");
@@ -198,6 +202,19 @@ export default function NotesPage() {
 
   const tagList = tags.split(",").map(t => t.trim()).filter(Boolean);
 
+  // Derived state for collections and filtered notes
+  const collections = Array.from(new Set(notes.map((n) => n.collection_name).filter(Boolean))) as string[];
+
+  const filteredNotes = notes.filter((note) => {
+    if (categoryFilter !== "All" && note.category !== categoryFilter) {
+      return false;
+    }
+    if (collectionFilter !== "All" && note.collection_name !== collectionFilter) {
+      return false;
+    }
+    return true;
+  });
+
   return (
     <div className="space-y-6 animate-fade-in-up">
       {/* Title Header */}
@@ -243,8 +260,62 @@ export default function NotesPage() {
             </div>
           </div>
 
+          {/* Filters Bar */}
+          <div className="p-3 border-b border-slate-800/60 bg-slate-950/10 space-y-2 shrink-0">
+            {/* Category Toggle: All / Personal / Work */}
+            <div className="flex bg-slate-950/60 p-0.5 border border-slate-800/60 rounded-xl">
+              <button
+                type="button"
+                onClick={() => setCategoryFilter("All")}
+                className={`flex-1 py-1 rounded-lg text-[9px] font-bold uppercase tracking-wider transition-all ${
+                  categoryFilter === "All"
+                    ? "bg-slate-900 text-emerald-400 border border-slate-800"
+                    : "text-slate-450 hover:text-slate-200 border border-transparent"
+                }`}
+              >
+                All
+              </button>
+              <button
+                type="button"
+                onClick={() => setCategoryFilter("Personal")}
+                className={`flex-1 py-1 rounded-lg text-[9px] font-bold uppercase tracking-wider transition-all ${
+                  categoryFilter === "Personal"
+                    ? "bg-slate-900 text-emerald-400 border border-slate-800"
+                    : "text-slate-450 hover:text-slate-200 border border-transparent"
+                }`}
+              >
+                Personal
+              </button>
+              <button
+                type="button"
+                onClick={() => setCategoryFilter("Work")}
+                className={`flex-1 py-1 rounded-lg text-[9px] font-bold uppercase tracking-wider transition-all ${
+                  categoryFilter === "Work"
+                    ? "bg-slate-900 text-emerald-400 border border-slate-800"
+                    : "text-slate-450 hover:text-slate-200 border border-transparent"
+                }`}
+              >
+                Work
+              </button>
+            </div>
+
+            {/* Collection Filter */}
+            <select
+              value={collectionFilter}
+              onChange={(e) => setCollectionFilter(e.target.value)}
+              className="w-full bg-[#05060f]/90 text-slate-350 text-[10px] uppercase font-bold tracking-wider px-2 py-1.5 rounded-xl border border-slate-800/80 focus:outline-none focus:border-emerald-500/40 cursor-pointer"
+            >
+              <option value="All">All Collections</option>
+              {collections.map((col) => (
+                <option key={col} value={col}>
+                  {col}
+                </option>
+              ))}
+            </select>
+          </div>
+
           <div className="flex-1 overflow-y-auto p-2 space-y-1 custom-scrollbar">
-            {notes.map((note) => (
+            {filteredNotes.map((note) => (
               <div
                 key={note.id}
                 onClick={() => selectNote(note)}
@@ -285,9 +356,11 @@ export default function NotesPage() {
               </div>
             ))}
             
-            {notes.length === 0 && (
+            {filteredNotes.length === 0 && (
               <div className="p-8 text-center text-slate-500 text-xs font-semibold">
-                No notes found. Create a new document to get started.
+                {notes.length === 0 
+                  ? "No notes found. Create a new document to get started." 
+                  : "No notes match the filters."}
               </div>
             )}
           </div>
