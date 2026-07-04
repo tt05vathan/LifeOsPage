@@ -390,7 +390,7 @@ export default function SecretNotesPage() {
                 placeholder="Write passwords, keys, or sensitive text here..."
                 style={{
                   WebkitTextSecurity: revealedNoteIds[selectedNote?.id || "temp"] ? "none" : "disc",
-                } as { WebkitTextSecurity: "none" | "disc" }}
+                } as any}
                 className="w-full h-full bg-transparent p-4 pr-24 text-slate-300 font-mono text-xs focus:outline-none resize-none overflow-y-auto leading-relaxed custom-scrollbar"
               />
             </div>

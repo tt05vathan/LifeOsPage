@@ -399,3 +399,126 @@ export const expensesApi = {
   },
 };
 
+// Academy APIs
+export interface Topic {
+  id: string;
+  title: string;
+  order: number;
+  estimated_hours: number;
+  status: "completed" | "current" | "locked";
+  completed_date?: string;
+  quiz_score?: number;
+  time_spent?: number;
+}
+
+export interface Phase {
+  id: string;
+  title: string;
+  order: number;
+  description?: string;
+  topics: Topic[];
+}
+
+export interface DailyLesson {
+  id: string;
+  topic_id?: string;
+  is_revision: boolean;
+  title: string;
+  markdown_content: string;
+  generated_date: string;
+  completed: boolean;
+  completed_at?: string;
+  quiz_score?: number;
+  time_spent: number;
+}
+
+export interface LessonNote {
+  id: string;
+  lesson_id: string;
+  note_id?: string;
+  content: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Concept {
+  id: string;
+  concept_name: string;
+  category: string;
+  lesson_id: string;
+  completion_date: string;
+  notes?: string;
+  lesson_title: string;
+}
+
+export interface HistoryItem {
+  id: string;
+  title: string;
+  generated_date: string;
+  completed: boolean;
+  completed_at?: string;
+  time_spent: number;
+  quiz_score?: number;
+  is_revision: boolean;
+}
+
+export interface AcademySummary {
+  today_topic?: string;
+  estimated_time?: string;
+  current_phase?: string;
+  progress_percentage: number;
+  lesson_id?: string;
+  has_active_lesson: boolean;
+  is_revision_day: boolean;
+}
+
+export const academyApi = {
+  getSummary: async () => {
+    const res = await api.get<AcademySummary>("/academy/summary");
+    return res.data;
+  },
+  getRoadmap: async () => {
+    const res = await api.get<Phase[]>("/academy/roadmap");
+    return res.data;
+  },
+  getTodayLesson: async () => {
+    const res = await api.get<DailyLesson>("/academy/today");
+    return res.data;
+  },
+  getLesson: async (id: string) => {
+    const res = await api.get<DailyLesson>(`/academy/lessons/${id}`);
+    return res.data;
+  },
+  completeLesson: async (id: string, quiz_score: number, time_spent: number) => {
+    const res = await api.post<DailyLesson>(`/academy/lessons/${id}/complete`, {
+      quiz_score,
+      time_spent,
+    });
+    return res.data;
+  },
+  updateProgress: async (id: string, seconds: number) => {
+    const res = await api.post(`/academy/lessons/${id}/progress?seconds=${seconds}`);
+    return res.data;
+  },
+  getNotes: async (id: string) => {
+    const res = await api.get<LessonNote | null>(`/academy/lessons/${id}/notes`);
+    return res.data;
+  },
+  saveNotes: async (id: string, content: string) => {
+    const res = await api.put<LessonNote>(`/academy/lessons/${id}/notes`, { content });
+    return res.data;
+  },
+  getHistory: async () => {
+    const res = await api.get<HistoryItem[]>("/academy/history");
+    return res.data;
+  },
+  getConcepts: async () => {
+    const res = await api.get<Concept[]>("/academy/concepts");
+    return res.data;
+  },
+  regenerateLesson: async (id: string) => {
+    const res = await api.post<DailyLesson>(`/academy/lessons/${id}/regenerate`);
+    return res.data;
+  },
+};
+

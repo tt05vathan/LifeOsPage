@@ -252,6 +252,11 @@ body.notes-fullscreen main {
   color: #c9d1d9 !important;
 }
 
+.obsidian-preview p {
+  margin-bottom: 1.5em !important;
+  line-height: 1.85 !important;
+}
+
 /* Headers with premium Obsidian color theme */
 .obsidian-preview h1 {
   color: #ff7b72 !important; /* Soft Coral Red */
@@ -358,15 +363,18 @@ body.notes-fullscreen main {
 .obsidian-preview ul {
   list-style-type: disc !important;
   padding-left: 20px !important;
+  margin-bottom: 1.25em !important;
 }
 
 .obsidian-preview ol {
   list-style-type: decimal !important;
   padding-left: 20px !important;
+  margin-bottom: 1.25em !important;
 }
 
 .obsidian-preview li {
-  margin-bottom: 0.45em !important;
+  margin-bottom: 0.65em !important;
+  line-height: 1.8 !important;
 }
 
 /* Accented list bullets */
