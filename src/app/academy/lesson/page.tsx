@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState, useRef, use } from "react";
+export const dynamic = "force-dynamic";
+
+import { useEffect, useState, useRef } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { academyApi, DailyLesson, LessonNote } from "../../../services/api";
 import ReactMarkdown from "react-markdown";
 import { 
@@ -73,9 +75,10 @@ interface QuizQuestion {
   explanation: string;
 }
 
-export default function LessonPage({ searchParams }: { searchParams: Promise<{ id: string }> }) {
-  const { id: lessonId } = use(searchParams);
+export default function LessonPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const lessonId = searchParams.get("id") || "";
   const [lesson, setLesson] = useState<DailyLesson | null>(null);
   const [notes, setNotes] = useState("");
   const [loading, setLoading] = useState(true);
