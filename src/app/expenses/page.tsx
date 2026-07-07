@@ -28,6 +28,12 @@ export default function ExpensesPage() {
   const [currentYear, setCurrentYear] = useState<number>(new Date().getFullYear());
   const [currentMonth, setCurrentMonth] = useState<number>(new Date().getMonth() + 1);
 
+  // Pagination state
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(10);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalItems, setTotalItems] = useState(0);
+
   const monthNames = [
     "January", "February", "March", "April", "May", "June",
     "July", "August", "September", "October", "November", "December"
@@ -45,10 +51,15 @@ export default function ExpensesPage() {
   // Filters
   const [filterType, setFilterType] = useState<"all" | "credit" | "debit">("all");
 
-  // Reload data whenever month changes
+  // Reset page to 1 when filters or date change
   useEffect(() => {
-    loadData(currentYear, currentMonth);
-  }, [currentYear, currentMonth]);
+    setPage(1);
+  }, [currentYear, currentMonth, filterType, limit]);
+
+  // Load data whenever month, filters, page, or limit changes
+  useEffect(() => {
+    loadData(currentYear, currentMonth, filterType, page, limit);
+  }, [currentYear, currentMonth, filterType, page, limit]);
 
   // Handle modal date prefill based on selected month
   useEffect(() => {
@@ -75,16 +86,22 @@ export default function ExpensesPage() {
     }
   }, [type]);
 
-  async function loadData(y?: number, m?: number) {
+  async function loadData(
+    y: number,
+    m: number,
+    typeFilter: string,
+    currentPage: number,
+    currentLimit: number
+  ) {
     try {
       setLoading(true);
-      const targetYear = y ?? currentYear;
-      const targetMonth = m ?? currentMonth;
-      const [txs, sum] = await Promise.all([
-        expensesApi.list(targetYear, targetMonth),
-        expensesApi.getSummary(targetYear, targetMonth)
+      const [txList, sum] = await Promise.all([
+        expensesApi.list(y, m, typeFilter, currentPage, currentLimit),
+        expensesApi.getSummary(y, m)
       ]);
-      setTransactions(txs);
+      setTransactions(txList.items);
+      setTotalPages(txList.pages);
+      setTotalItems(txList.total);
       setSummary(sum);
     } catch (err) {
       console.error("Failed to load room expenses data", err);
@@ -123,7 +140,11 @@ export default function ExpensesPage() {
       setShowAddModal(false);
       
       // Reload lists and statistics
-      await loadData(currentYear, currentMonth);
+      if (page === 1) {
+        await loadData(currentYear, currentMonth, filterType, 1, limit);
+      } else {
+        setPage(1);
+      }
     } catch (err) {
       console.error("Failed to create room transaction", err);
     }
@@ -133,7 +154,11 @@ export default function ExpensesPage() {
     if (!confirm("Are you sure you want to delete this transaction?")) return;
     try {
       await expensesApi.delete(id);
-      await loadData(currentYear, currentMonth);
+      if (page === 1) {
+        await loadData(currentYear, currentMonth, filterType, 1, limit);
+      } else {
+        setPage(1);
+      }
     } catch (err) {
       console.error("Failed to delete transaction", err);
     }
@@ -166,10 +191,7 @@ export default function ExpensesPage() {
     }
   };
 
-  const filteredTransactions = transactions.filter(t => {
-    if (filterType === "all") return true;
-    return t.type === filterType;
-  });
+  const filteredTransactions = transactions;
 
   return (
     <div className="space-y-6 animate-fade-in-up max-w-5xl mx-auto w-full">
@@ -348,10 +370,24 @@ export default function ExpensesPage() {
               Debits (Expenses)
             </button>
           </div>
-          <div className="text-[10px] text-slate-450 font-bold uppercase tracking-widest">
-            {filteredTransactions.length} logs found
+          <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Per Page:</span>
+              <select
+                value={limit}
+                onChange={(e) => setLimit(Number(e.target.value))}
+                className="glass-input text-[10px] bg-[#05060f]/90 text-slate-350 focus:outline-none px-2 py-1 rounded-lg border border-slate-800/80 hover:border-slate-700 cursor-pointer font-bold"
+              >
+                <option value={5}>5</option>
+                <option value={10}>10</option>
+                <option value={25}>25</option>
+                <option value={50}>50</option>
+              </select>
+            </div>
+            <div className="text-[10px] text-slate-450 font-bold uppercase tracking-widest">
+              {totalItems} logs found
+            </div>
           </div>
-        </div>
 
         {/* Table View */}
         <div className="overflow-x-auto">
@@ -424,6 +460,61 @@ export default function ExpensesPage() {
             </table>
           )}
         </div>
+
+        {/* Pagination Controls */}
+        {totalPages > 1 && (
+          <div className="p-4 border-t border-slate-800/60 flex flex-col sm:flex-row justify-between items-center bg-slate-950/25 gap-4">
+            <div className="text-xs text-slate-450 font-medium">
+              Showing <span className="font-bold text-slate-200">{totalItems === 0 ? 0 : (page - 1) * limit + 1}</span> to{" "}
+              <span className="font-bold text-slate-200">{Math.min(page * limit, totalItems)}</span> of{" "}
+              <span className="font-bold text-slate-200">{totalItems}</span> entries
+            </div>
+            
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={() => setPage(p => Math.max(p - 1, 1))}
+                disabled={page === 1}
+                className="px-3 py-1.5 bg-slate-900 border border-slate-800/80 text-slate-400 hover:text-slate-200 disabled:opacity-30 disabled:hover:text-slate-400 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer"
+              >
+                Previous
+              </button>
+              
+              {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => {
+                const isNearCurrent = Math.abs(p - page) <= 1;
+                const isFirstOrLast = p === 1 || p === totalPages;
+                
+                if (!isNearCurrent && !isFirstOrLast) {
+                  if (p === 2 || p === totalPages - 1) {
+                    return <span key={`ell-${p}`} className="text-slate-600 px-1 select-none">...</span>;
+                  }
+                  return null;
+                }
+                
+                return (
+                  <button
+                    key={p}
+                    onClick={() => setPage(p)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all border cursor-pointer ${
+                      page === p
+                        ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-405 font-extrabold"
+                        : "bg-slate-900 border-slate-800/80 text-slate-400 hover:text-slate-200"
+                    }`}
+                  >
+                    {p}
+                  </button>
+                );
+              })}
+              
+              <button
+                onClick={() => setPage(p => Math.min(p + 1, totalPages))}
+                disabled={page === totalPages}
+                className="px-3 py-1.5 bg-slate-900 border border-slate-800/80 text-slate-400 hover:text-slate-200 disabled:opacity-30 disabled:hover:text-slate-400 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Add Transaction Modal */}

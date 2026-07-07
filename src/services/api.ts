@@ -379,10 +379,23 @@ export interface ExpenseSummary {
   net_balance_status: string;
   net_balance_amount: number;
 }
+export interface ExpenseTransactionList {
+  items: ExpenseTransaction[];
+  total: number;
+  page: number;
+  limit: number;
+  pages: number;
+}
 export const expensesApi = {
-  list: async (year?: number, month?: number) => {
-    const params = year && month ? `?year=${year}&month=${month}` : "";
-    const res = await api.get<ExpenseTransaction[]>(`/expenses${params}`);
+  list: async (year?: number, month?: number, type?: string, page: number = 1, limit: number = 10) => {
+    const params = new URLSearchParams();
+    if (year) params.append("year", year.toString());
+    if (month) params.append("month", month.toString());
+    if (type && type !== "all") params.append("type", type);
+    params.append("page", page.toString());
+    params.append("limit", limit.toString());
+    
+    const res = await api.get<ExpenseTransactionList>(`/expenses?${params.toString()}`);
     return res.data;
   },
   create: async (data: Partial<ExpenseTransaction>) => {
