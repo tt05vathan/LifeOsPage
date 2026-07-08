@@ -99,9 +99,22 @@ export default function ExpensesPage() {
         expensesApi.list(y, m, typeFilter, currentPage, currentLimit),
         expensesApi.getSummary(y, m)
       ]);
-      setTransactions(txList.items);
-      setTotalPages(txList.pages);
-      setTotalItems(txList.total);
+      
+      // Gracefully handle both old (array) and new (paginated object) backend responses
+      if (Array.isArray(txList)) {
+        setTransactions(txList);
+        setTotalPages(1);
+        setTotalItems(txList.length);
+      } else if (txList && typeof txList === "object") {
+        setTransactions(txList.items || []);
+        setTotalPages(txList.pages || 1);
+        setTotalItems(txList.total || 0);
+      } else {
+        setTransactions([]);
+        setTotalPages(1);
+        setTotalItems(0);
+      }
+      
       setSummary(sum);
     } catch (err) {
       console.error("Failed to load room expenses data", err);
@@ -191,7 +204,7 @@ export default function ExpensesPage() {
     }
   };
 
-  const filteredTransactions = transactions;
+  const filteredTransactions = transactions || [];
 
   return (
     <div className="space-y-6 animate-fade-in-up max-w-5xl mx-auto w-full">
@@ -388,6 +401,7 @@ export default function ExpensesPage() {
               {totalItems} logs found
             </div>
           </div>
+        </div>
 
         {/* Table View */}
         <div className="overflow-x-auto">
