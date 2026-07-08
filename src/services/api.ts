@@ -533,5 +533,9 @@ export const academyApi = {
     const res = await api.post<DailyLesson>(`/academy/lessons/${id}/regenerate`);
     return res.data;
   },
+  generateNextSession: async () => {
+    const res = await api.post<DailyLesson>("/academy/next-session");
+    return res.data;
+  },
 };
 

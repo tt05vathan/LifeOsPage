@@ -52,6 +52,19 @@ export default function AcademyPage() {
     }
   }
 
+  async function handleGenerateNextSession() {
+    setError("");
+    setGenLoading(true);
+    try {
+      const lesson = await academyApi.generateNextSession();
+      router.push(`/academy/lesson?id=${lesson.id}`);
+    } catch (err: any) {
+      const errMsg = err.response?.data?.detail || "Failed to generate next session. Please check your Gemini API key.";
+      setError(errMsg);
+      setGenLoading(false);
+    }
+  }
+
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
@@ -220,6 +233,18 @@ export default function AcademyPage() {
             </Link>
           </div>
         </div>
+      </div>
+
+      {/* Hidden Dev Control for Next Session */}
+      <div className="flex justify-center pt-8 border-t border-slate-900/40">
+        <button
+          onClick={handleGenerateNextSession}
+          disabled={genLoading}
+          className="text-[9px] font-bold text-slate-700/30 hover:text-slate-500/80 transition-all uppercase tracking-widest cursor-pointer select-none"
+          title="Force Generate Next Session"
+        >
+          {genLoading ? "Generating Next Session..." : "Admin: Force Generate Next Session"}
+        </button>
       </div>
     </div>
   );

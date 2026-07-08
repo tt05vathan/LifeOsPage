@@ -265,35 +265,6 @@ export default function ExpensesPage() {
         </div>
       </div>
 
-      {/* Settlement Alert Box */}
-      {summary && summary.net_balance_amount > 0 && (
-        <div className={`p-4.5 rounded-2xl border transition-all animate-pop flex flex-col sm:flex-row items-center justify-between gap-4 w-full shadow-lg ${
-          summary.net_balance_status === "Sagar owes Vat"
-            ? "bg-emerald-950/20 border-emerald-550/30 text-emerald-300 shadow-emerald-500/5"
-            : "bg-rose-950/15 border-rose-550/20 text-rose-300 shadow-rose-500/5"
-        }`}>
-          <div className="flex items-center gap-3">
-            <div className={`h-9 w-9 rounded-xl flex items-center justify-center border shrink-0 ${
-              summary.net_balance_status === "Sagar owes Vat"
-                ? "bg-emerald-500/10 border-emerald-500/25 text-emerald-400"
-                : "bg-rose-500/10 border-rose-500/25 text-rose-400"
-            }`}>
-              <Users className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-xs font-bold uppercase tracking-wider">Settlement Calculation</p>
-              <h3 className="text-sm font-semibold mt-0.5">
-                {summary.net_balance_status === "Sagar owes Vat" 
-                  ? `Sagar owes Vat ₹${summary.net_balance_amount.toFixed(2)} to settle up.`
-                  : `Vat owes Sagar ₹${summary.net_balance_amount.toFixed(2)} to settle up.`}
-              </h3>
-            </div>
-          </div>
-          <div className="text-xs px-3.5 py-1.5 rounded-lg border bg-slate-950/45 border-slate-800 font-medium">
-            Shared Expenses Split 50/50
-          </div>
-        </div>
-      )}
 
       {/* Statistics Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
