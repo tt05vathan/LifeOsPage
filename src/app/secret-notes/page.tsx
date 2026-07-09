@@ -54,8 +54,22 @@ export default function SecretNotesPage() {
         await authApi.verifyVault(password);
         setIsUnlocked(true);
         loadSecretNotes();
-      } catch (err) {
-        setPasswordError("Incorrect master passcode. Access denied.");
+      } catch (err: any) {
+        if (err.response) {
+          const status = err.response.status;
+          const detail = err.response.data?.detail;
+          if (status === 401) {
+            setPasswordError(detail || "Incorrect master passcode. Access denied.");
+          } else if (status === 500) {
+            setPasswordError(detail || "Internal Server Error. The server encountered an issue.");
+          } else {
+            setPasswordError(detail || `Server error (${status}). Please try again.`);
+          }
+        } else if (err.request) {
+          setPasswordError("Network error. Could not connect to the backend server. Please verify the backend is running.");
+        } else {
+          setPasswordError(err.message || "An unexpected error occurred. Please try again.");
+        }
         setPassword(""); // Clear password field on error
       }
     });

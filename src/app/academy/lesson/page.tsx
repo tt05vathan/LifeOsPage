@@ -75,6 +75,83 @@ interface QuizQuestion {
   explanation: string;
 }
 
+let mermaidIdCounter = 0;
+
+function MermaidDiagram({ code }: { code: string }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [svg, setSvg] = useState<string>("");
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let isMounted = true;
+    const uniqueId = `mermaid-diagram-${++mermaidIdCounter}`;
+
+    const renderChart = async () => {
+      try {
+        const m = (window as any).mermaid;
+        if (!m) {
+          setTimeout(renderChart, 100);
+          return;
+        }
+
+        m.initialize({
+          startOnLoad: false,
+          theme: "dark",
+          securityLevel: "loose",
+        });
+
+        const { svg: svgText } = await m.render(uniqueId, code);
+        if (isMounted) {
+          setSvg(svgText);
+          setError(null);
+        }
+      } catch (err: any) {
+        console.error("Mermaid rendering failed:", err);
+        if (isMounted) {
+          setError("Failed to render diagram. Please check Mermaid syntax.");
+        }
+        const badEl = document.getElementById(uniqueId);
+        if (badEl) {
+          badEl.remove();
+        }
+      }
+    };
+
+    renderChart();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [code]);
+
+  if (error) {
+    return (
+      <div className="my-6 p-4 bg-rose-950/20 border border-rose-900/30 text-rose-450 rounded-xl font-mono text-[11px] leading-relaxed">
+        <p className="font-bold mb-1">Mermaid Syntax Error:</p>
+        <pre className="whitespace-pre-wrap">{code}</pre>
+      </div>
+    );
+  }
+
+  if (!svg) {
+    return (
+      <div className="my-6 p-6 bg-slate-950/50 border border-slate-850 rounded-xl flex justify-center items-center">
+        <div className="animate-pulse text-xs text-slate-500 font-bold uppercase tracking-wider">
+          Generating diagram flow...
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div 
+      ref={containerRef}
+      className="mermaid-svg-container my-6 bg-slate-950/50 p-6 border border-slate-850 rounded-xl flex justify-center overflow-x-auto shadow-inner"
+      dangerouslySetInnerHTML={{ __html: svg }}
+    />
+  );
+}
+
 export default function LessonPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -142,21 +219,14 @@ export default function LessonPage() {
               theme: "dark",
               securityLevel: "loose"
             });
-            setTimeout(() => {
-              (window as any).mermaid.contentLoaded();
-            }, 1000);
           } catch (e) {
             console.error("Failed to initialize mermaid", e);
           }
         };
         document.body.appendChild(script);
-      } else if ((window as any).mermaid) {
-        setTimeout(() => {
-          (window as any).mermaid.contentLoaded();
-        }, 1000);
       }
     }
-  }, [lesson]);
+  }, []);
 
   // Load lesson & notes
   useEffect(() => {
@@ -286,6 +356,12 @@ export default function LessonPage() {
         currentQuestion.explanation = explanationText.trim();
         continue;
       }
+
+      // Capture question description details / code blocks
+      if (currentQuestion && currentQuestion.options && currentQuestion.options.length === 0) {
+        currentQuestion.question += "\n" + lines[i];
+        continue;
+      }
     }
 
     if (currentQuestion && currentQuestion.number) {
@@ -379,11 +455,7 @@ export default function LessonPage() {
       const codeText = String(children).replace(/\n$/, "");
 
       if (isMermaid) {
-        return (
-          <div className="mermaid my-6 bg-slate-950/50 p-4 border border-slate-850 rounded-xl flex justify-center overflow-x-auto">
-            {codeText}
-          </div>
-        );
+        return <MermaidDiagram code={codeText} />;
       }
 
       if (match) {
@@ -536,9 +608,12 @@ export default function LessonPage() {
 
                   return (
                     <div key={q.number} className="bg-slate-950/30 border border-slate-850 p-5 rounded-2xl space-y-4">
-                      <h4 className="font-bold text-xs text-slate-200">
-                        Question {q.number}: {q.question}
-                      </h4>
+                      <div className="font-bold text-xs text-slate-200 obsidian-preview select-text space-y-2">
+                        <span className="text-violet-400 block font-extrabold uppercase tracking-wider text-[10px] mb-1">Question {q.number}:</span>
+                        <ReactMarkdown components={renderCodeBlock}>
+                          {q.question}
+                        </ReactMarkdown>
+                      </div>
 
                       <div className="grid grid-cols-1 gap-2">
                         {q.options.map((opt) => {
@@ -592,7 +667,14 @@ export default function LessonPage() {
                               <span className="text-rose-400">✘ Incorrect Answer (Correct is {q.correctAnswer})</span>
                             )}
                           </div>
-                          <p><strong className="text-slate-250">Explanation:</strong> {q.explanation}</p>
+                          <div className="space-y-1">
+                            <strong className="text-slate-250 block font-bold uppercase tracking-wider text-[10px]">Explanation:</strong>
+                            <div className="text-slate-350 select-text">
+                              <ReactMarkdown components={renderCodeBlock}>
+                                {q.explanation}
+                              </ReactMarkdown>
+                            </div>
+                          </div>
                         </div>
                       )}
                     </div>
@@ -711,9 +793,12 @@ export default function LessonPage() {
 
                       return (
                         <div key={q.number} className="bg-slate-950/30 border border-slate-850 p-5 rounded-2xl space-y-4">
-                          <h4 className="font-bold text-xs text-slate-200">
-                            Question {q.number}: {q.question}
-                          </h4>
+                          <div className="font-bold text-xs text-slate-200 obsidian-preview select-text space-y-2">
+                            <span className="text-violet-400 block font-extrabold uppercase tracking-wider text-[10px] mb-1">Question {q.number}:</span>
+                            <ReactMarkdown components={renderCodeBlock}>
+                              {q.question}
+                            </ReactMarkdown>
+                          </div>
 
                           <div className="grid grid-cols-1 gap-2">
                             {q.options.map((opt) => {
@@ -766,7 +851,14 @@ export default function LessonPage() {
                                   <span className="text-rose-400">✘ Incorrect Answer (Correct is {q.correctAnswer})</span>
                                 )}
                               </div>
-                              <p><strong className="text-slate-250">Explanation:</strong> {q.explanation}</p>
+                              <div className="space-y-1">
+                                <strong className="text-slate-250 block font-bold uppercase tracking-wider text-[10px]">Explanation:</strong>
+                                <div className="text-slate-350 select-text">
+                                  <ReactMarkdown components={renderCodeBlock}>
+                                    {q.explanation}
+                                  </ReactMarkdown>
+                                </div>
+                              </div>
                             </div>
                           )}
                         </div>

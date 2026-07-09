@@ -1,7 +1,18 @@
 import axios from "axios";
 import { useAuthStore } from "../stores/auth";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+let API_URL = process.env.NEXT_PUBLIC_API_URL;
+
+if (!API_URL && typeof window !== "undefined") {
+  const hostname = window.location.hostname;
+  if (hostname && hostname !== "localhost" && hostname !== "127.0.0.1") {
+    API_URL = `http://${hostname}:8000`;
+  }
+}
+
+if (!API_URL) {
+  API_URL = "http://localhost:8000";
+}
 
 export const api = axios.create({
   baseURL: API_URL,
