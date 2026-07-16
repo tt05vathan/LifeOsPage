@@ -12,7 +12,8 @@ import {
   AlertTriangle,
   ChevronRight,
   TrendingUp,
-  ArrowLeft
+  ArrowLeft,
+  Loader2
 } from "lucide-react";
 
 export default function GoalsPage() {
@@ -24,6 +25,10 @@ export default function GoalsPage() {
   const [selectedGoal, setSelectedGoal] = useState<Goal | null>(null);
   const [showUpdateModal, setShowUpdateModal] = useState(false);
   const [updateValue, setUpdateValue] = useState("");
+
+  const [creatingGoal, setCreatingGoal] = useState(false);
+  const [updatingGoal, setUpdatingGoal] = useState(false);
+  const [pendingGoalIds, setPendingGoalIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     loadGoals();
@@ -42,19 +47,22 @@ export default function GoalsPage() {
     e.preventDefault();
     if (!title.trim()) return;
 
+    setCreatingGoal(true);
     try {
       const created = await goalsApi.create({
         title,
         target_value: targetValue ? parseFloat(targetValue) : undefined,
         current_value: currentValue ? parseFloat(currentValue) : 0,
       });
-      setGoals([...goals, created]);
+      setGoals((prev) => [...prev, created]);
       setTitle("");
       setTargetValue("");
       setCurrentValue("");
       setShowAddForm(false);
     } catch (err) {
       console.error("Failed to create goal", err);
+    } finally {
+      setCreatingGoal(false);
     }
   }
 
@@ -62,26 +70,42 @@ export default function GoalsPage() {
     e.preventDefault();
     if (!selectedGoal || !updateValue.trim()) return;
 
+    setUpdatingGoal(true);
     try {
       const updated = await goalsApi.update(selectedGoal.id, {
         current_value: parseFloat(updateValue),
       });
-      setGoals(goals.map((g) => (g.id === selectedGoal.id ? updated : g)));
+      setGoals((prev) => prev.map((g) => (g.id === selectedGoal.id ? updated : g)));
       setShowUpdateModal(false);
       setSelectedGoal(null);
       setUpdateValue("");
     } catch (err) {
       console.error("Failed to update goal progress", err);
+    } finally {
+      setUpdatingGoal(false);
     }
   }
 
   async function handleDeleteGoal(id: string) {
     if (!confirm("Are you sure you want to delete this goal?")) return;
+    if (pendingGoalIds.has(id)) return;
+
+    setPendingGoalIds((prev) => {
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
     try {
       await goalsApi.delete(id);
-      setGoals(goals.filter((g) => g.id !== id));
+      setGoals((prev) => prev.filter((g) => g.id !== id));
     } catch (err) {
       console.error("Failed to delete goal", err);
+    } finally {
+      setPendingGoalIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
     }
   }
 
@@ -136,9 +160,14 @@ export default function GoalsPage() {
                   <h3 className="font-bold text-slate-200 text-sm md:text-base tracking-wide">{goal.title}</h3>
                   <button
                     onClick={() => handleDeleteGoal(goal.id)}
-                    className="text-slate-600 hover:text-rose-450 transition-colors p-1.5"
+                    disabled={pendingGoalIds.has(goal.id)}
+                    className="text-slate-600 hover:text-rose-450 transition-colors p-1.5 disabled:opacity-60 disabled:cursor-not-allowed"
                   >
-                    <Trash2 className="h-4 w-4" />
+                    {pendingGoalIds.has(goal.id) ? (
+                      <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />
+                    ) : (
+                      <Trash2 className="h-4 w-4" />
+                    )}
                   </button>
                 </div>
 
@@ -256,9 +285,17 @@ export default function GoalsPage() {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl transition-all active:scale-[0.98]"
+                  disabled={creatingGoal}
+                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl transition-all active:scale-[0.98] disabled:opacity-60"
                 >
-                  Create Goal
+                  {creatingGoal ? (
+                    <span className="inline-flex items-center gap-2">
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Creating...
+                    </span>
+                  ) : (
+                    "Create Goal"
+                  )}
                 </button>
               </div>
             </form>
@@ -300,9 +337,17 @@ export default function GoalsPage() {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl transition-all active:scale-[0.98]"
+                  disabled={updatingGoal}
+                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl transition-all active:scale-[0.98] disabled:opacity-60"
                 >
-                  Save Progress
+                  {updatingGoal ? (
+                    <span className="inline-flex items-center gap-2">
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Saving...
+                    </span>
+                  ) : (
+                    "Save Progress"
+                  )}
                 </button>
               </div>
             </form>

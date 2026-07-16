@@ -16,13 +16,17 @@ import {
   Sparkles,
   Calendar,
   Layers,
-  FileText
+  FileText,
+  Loader2
 } from "lucide-react";
 
 export default function ExpensesPage() {
   const [transactions, setTransactions] = useState<ExpenseTransaction[]>([]);
   const [summary, setSummary] = useState<ExpenseSummary | null>(null);
   const [loading, setLoading] = useState(true);
+
+  const [creatingTransaction, setCreatingTransaction] = useState(false);
+  const [pendingDeleteTransactionIds, setPendingDeleteTransactionIds] = useState<Set<string>>(new Set());
 
   // Month navigation state
   const [currentYear, setCurrentYear] = useState<number>(new Date().getFullYear());
@@ -127,6 +131,7 @@ export default function ExpensesPage() {
     e.preventDefault();
     if (!amount || parseFloat(amount) <= 0) return;
 
+    setCreatingTransaction(true);
     try {
       // Map personal funding to credit+debit backend trigger values
       let apiPayer = payer;
@@ -160,11 +165,20 @@ export default function ExpensesPage() {
       }
     } catch (err) {
       console.error("Failed to create room transaction", err);
+    } finally {
+      setCreatingTransaction(false);
     }
   }
 
   async function handleDeleteTransaction(id: string) {
     if (!confirm("Are you sure you want to delete this transaction?")) return;
+    if (pendingDeleteTransactionIds.has(id)) return;
+
+    setPendingDeleteTransactionIds((prev) => {
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
     try {
       await expensesApi.delete(id);
       if (page === 1) {
@@ -174,6 +188,12 @@ export default function ExpensesPage() {
       }
     } catch (err) {
       console.error("Failed to delete transaction", err);
+    } finally {
+      setPendingDeleteTransactionIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
     }
   }
 
@@ -433,10 +453,15 @@ export default function ExpensesPage() {
                     <td className="py-3.5 px-5 text-center whitespace-nowrap">
                       <button
                         onClick={() => handleDeleteTransaction(tx.id)}
-                        className="p-1.5 border border-transparent hover:border-slate-800 text-slate-600 hover:text-rose-455 hover:bg-rose-950/10 rounded-xl transition-all"
+                        disabled={pendingDeleteTransactionIds.has(tx.id)}
+                        className="p-1.5 border border-transparent hover:border-slate-800 text-slate-600 hover:text-rose-455 hover:bg-rose-950/10 rounded-xl transition-all disabled:opacity-60 disabled:cursor-not-allowed"
                         title="Delete Log"
                       >
-                        <Trash2 className="h-4 w-4" />
+                        {pendingDeleteTransactionIds.has(tx.id) ? (
+                          <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />
+                        ) : (
+                          <Trash2 className="h-4 w-4" />
+                        )}
                       </button>
                     </td>
                   </tr>
@@ -648,9 +673,17 @@ export default function ExpensesPage() {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl transition-all active:scale-[0.98]"
+                  disabled={creatingTransaction}
+                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl transition-all active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  Post Transaction
+                  {creatingTransaction ? (
+                    <span className="inline-flex items-center gap-2">
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Posting...
+                    </span>
+                  ) : (
+                    "Post Transaction"
+                  )}
                 </button>
               </div>
             </form>

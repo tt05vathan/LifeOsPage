@@ -17,7 +17,8 @@ import {
   Upload,
   Copy,
   Check,
-  ArrowLeft
+  ArrowLeft,
+  Loader2
 } from "lucide-react";
 
 export default function KnowledgeVaultPage() {
@@ -25,6 +26,10 @@ export default function KnowledgeVaultPage() {
   const [notes, setNotes] = useState<Note[]>([]);
   const [selectedNote, setSelectedNote] = useState<Note | null>(null);
   const [selectedCollection, setSelectedCollection] = useState<string | null>(null);
+
+  const [savingKnowledgeNote, setSavingKnowledgeNote] = useState(false);
+  const [deletingKnowledgeNote, setDeletingKnowledgeNote] = useState(false);
+  const [importingKnowledgeMarkdown, setImportingKnowledgeMarkdown] = useState(false);
   
   // Editor values
   const [title, setTitle] = useState("");
@@ -102,6 +107,7 @@ export default function KnowledgeVaultPage() {
 
   async function handleSave() {
     if (!title.trim() || !content.trim()) return;
+    if (savingKnowledgeNote) return;
 
     const noteData = {
       title,
@@ -111,6 +117,7 @@ export default function KnowledgeVaultPage() {
       tags: tags.split(",").map((t) => t.trim()).filter(Boolean),
     };
 
+    setSavingKnowledgeNote(true);
     try {
       if (selectedNote?.id) {
         const updated = await knowledgeApi.update(selectedNote.id, noteData);
@@ -124,11 +131,16 @@ export default function KnowledgeVaultPage() {
       loadNotes();
     } catch (err) {
       console.error("Failed to save knowledge note", err);
+    } finally {
+      setSavingKnowledgeNote(false);
     }
   }
 
   async function handleDelete(id: string) {
     if (!confirm("Delete this technical note?")) return;
+    if (deletingKnowledgeNote) return;
+
+    setDeletingKnowledgeNote(true);
     try {
       await knowledgeApi.delete(id);
       setSelectedNote(null);
@@ -136,13 +148,17 @@ export default function KnowledgeVaultPage() {
       loadCollections();
     } catch (err) {
       console.error("Failed to delete note", err);
+    } finally {
+      setDeletingKnowledgeNote(false);
     }
   }
 
   async function handleImportMarkdown(e: React.FormEvent) {
     e.preventDefault();
     if (!importFile) return;
+    if (importingKnowledgeMarkdown) return;
 
+    setImportingKnowledgeMarkdown(true);
     const formData = new FormData();
     formData.append("file", importFile);
     formData.append("category", "Knowledge");
@@ -161,6 +177,8 @@ export default function KnowledgeVaultPage() {
       setImportTags("");
     } catch (err) {
       alert("Failed to import markdown file.");
+    } finally {
+      setImportingKnowledgeMarkdown(false);
     }
   }
 
@@ -343,18 +361,33 @@ export default function KnowledgeVaultPage() {
               {selectedNote && (
                 <button
                   onClick={() => handleDelete(selectedNote.id)}
-                  className="p-2 bg-slate-950 border border-slate-800/80 hover:bg-rose-950/20 hover:border-rose-900/30 text-slate-400 hover:text-rose-455 rounded-xl transition-all"
+                  disabled={deletingKnowledgeNote}
+                  className="p-2 bg-slate-950 border border-slate-800/80 hover:bg-rose-950/20 hover:border-rose-900/30 text-slate-400 hover:text-rose-455 rounded-xl transition-all disabled:opacity-60 disabled:cursor-not-allowed"
                   title="Delete Reference"
                 >
-                  <Trash2 className="h-4 w-4" />
+                  {deletingKnowledgeNote ? (
+                    <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />
+                  ) : (
+                    <Trash2 className="h-4 w-4" />
+                  )}
                 </button>
               )}
               <button
                 onClick={handleSave}
-                className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl transition-all flex items-center gap-1.5 text-xs uppercase tracking-wider shadow-md shadow-emerald-500/10 active:scale-[0.98]"
+                disabled={savingKnowledgeNote}
+                className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl transition-all flex items-center gap-1.5 text-xs uppercase tracking-wider shadow-md shadow-emerald-500/10 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                <Save className="h-4 w-4" />
-                <span>Save</span>
+                {savingKnowledgeNote ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>Saving...</span>
+                  </>
+                ) : (
+                  <>
+                    <Save className="h-4 w-4" />
+                    <span>Save</span>
+                  </>
+                )}
               </button>
             </div>
           </div>
@@ -454,9 +487,17 @@ export default function KnowledgeVaultPage() {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl transition-all active:scale-[0.98]"
+                  disabled={importingKnowledgeMarkdown}
+                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl transition-all active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  Upload & Import
+                  {importingKnowledgeMarkdown ? (
+                    <span className="inline-flex items-center gap-2">
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Importing...
+                    </span>
+                  ) : (
+                    "Upload & Import"
+                  )}
                 </button>
               </div>
             </form>

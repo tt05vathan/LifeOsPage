@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { secretNotesApi, SecretNote } from "../../services/api";
+import { secretNotesApi, SecretNote, authApi } from "../../services/api";
 import { useAuthStore } from "../../stores/auth";
 import { 
   Lock, 
@@ -17,13 +17,18 @@ import {
   Key,
   AlertTriangle,
   FolderOpen,
-  ArrowLeft
+  ArrowLeft,
+  Loader2
 } from "lucide-react";
 
 export default function SecretNotesPage() {
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [password, setPassword] = useState("");
   const [passwordError, setPasswordError] = useState("");
+
+  const [unlocking, setUnlocking] = useState(false);
+  const [savingSecretNote, setSavingSecretNote] = useState(false);
+  const [deletingSecretNote, setDeletingSecretNote] = useState(false);
   
   const [notes, setNotes] = useState<SecretNote[]>([]);
   const [selectedNote, setSelectedNote] = useState<SecretNote | null>(null);
@@ -38,7 +43,7 @@ export default function SecretNotesPage() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // Authenticate access to secret vault
-  const handleUnlock = (e?: React.FormEvent) => {
+  const handleUnlock = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     setPasswordError("");
 
@@ -49,30 +54,31 @@ export default function SecretNotesPage() {
       return;
     }
 
-    import("../../services/api").then(async ({ authApi }) => {
-      try {
-        await authApi.verifyVault(password);
-        setIsUnlocked(true);
-        loadSecretNotes();
-      } catch (err: any) {
-        if (err.response) {
-          const status = err.response.status;
-          const detail = err.response.data?.detail;
-          if (status === 401) {
-            setPasswordError(detail || "Incorrect master passcode. Access denied.");
-          } else if (status === 500) {
-            setPasswordError(detail || "Internal Server Error. The server encountered an issue.");
-          } else {
-            setPasswordError(detail || `Server error (${status}). Please try again.`);
-          }
-        } else if (err.request) {
-          setPasswordError("Network error. Could not connect to the backend server. Please verify the backend is running.");
+    setUnlocking(true);
+    try {
+      await authApi.verifyVault(password);
+      setIsUnlocked(true);
+      loadSecretNotes();
+    } catch (err: any) {
+      if (err.response) {
+        const status = err.response.status;
+        const detail = err.response.data?.detail;
+        if (status === 401) {
+          setPasswordError(detail || "Incorrect master passcode. Access denied.");
+        } else if (status === 500) {
+          setPasswordError(detail || "Internal Server Error. The server encountered an issue.");
         } else {
-          setPasswordError(err.message || "An unexpected error occurred. Please try again.");
+          setPasswordError(detail || `Server error (${status}). Please try again.`);
         }
-        setPassword(""); // Clear password field on error
+      } else if (err.request) {
+        setPasswordError("Network error. Could not connect to the backend server. Please verify the backend is running.");
+      } else {
+        setPasswordError(err.message || "An unexpected error occurred. Please try again.");
       }
-    });
+      setPassword(""); // Clear password field on error
+    } finally {
+      setUnlocking(false);
+    }
   };
 
   const handleKeypadPress = (num: string) => {
@@ -108,38 +114,49 @@ export default function SecretNotesPage() {
 
   async function handleSave() {
     if (!title.trim() || !content.trim()) return;
+    if (savingSecretNote) return;
 
+    setSavingSecretNote(true);
     try {
       if (selectedNote?.id) {
         const updated = await secretNotesApi.update(selectedNote.id, { title, content });
-        setNotes(notes.map((n) => (n.id === selectedNote.id ? updated : n)));
+        setNotes((prev) => prev.map((n) => (n.id === selectedNote.id ? updated : n)));
         setSelectedNote(updated);
       } else {
         const created = await secretNotesApi.create({ title, content });
-        setNotes([created, ...notes]);
+        setNotes((prev) => [created, ...prev]);
         setSelectedNote(created);
       }
       setIsEditing(false);
     } catch (err) {
       console.error("Failed to save secret note", err);
+    } finally {
+      setSavingSecretNote(false);
     }
   }
 
   async function handleDelete(id: string) {
     if (!confirm("Are you sure you want to delete this secret note?")) return;
+    if (deletingSecretNote) return;
+
+    setDeletingSecretNote(true);
     try {
       await secretNotesApi.delete(id);
-      const remaining = notes.filter((n) => n.id !== id);
-      setNotes(remaining);
-      if (remaining.length > 0) {
-        selectNote(remaining[0]);
-      } else {
-        setSelectedNote(null);
-        setTitle("");
-        setContent("");
-      }
+      setNotes((prev) => {
+        const remaining = prev.filter((n) => n.id !== id);
+        if (remaining.length > 0) {
+          selectNote(remaining[0]);
+        } else {
+          setSelectedNote(null);
+          setTitle("");
+          setContent("");
+        }
+        return remaining;
+      });
     } catch (err) {
       console.error("Failed to delete note", err);
+    } finally {
+      setDeletingSecretNote(false);
     }
   }
 
@@ -241,10 +258,20 @@ export default function SecretNotesPage() {
 
             <button
               type="submit"
-              className="w-full bg-rose-500 hover:bg-rose-400 text-[#05060f] font-bold py-3 px-4 rounded-xl text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 shadow-lg shadow-rose-500/10 active:scale-[0.98]"
+              disabled={unlocking}
+              className="w-full bg-rose-500 hover:bg-rose-400 text-[#05060f] font-bold py-3 px-4 rounded-xl text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 shadow-lg shadow-rose-500/10 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              <Unlock className="h-4 w-4" />
-              <span>Unlock Vault</span>
+              {unlocking ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>Unlocking...</span>
+                </>
+              ) : (
+                <>
+                  <Unlock className="h-4 w-4" />
+                  <span>Unlock Vault</span>
+                </>
+              )}
             </button>
           </form>
         </div>
@@ -335,23 +362,37 @@ export default function SecretNotesPage() {
               {selectedNote && (
                 <button
                   onClick={() => handleDelete(selectedNote.id)}
-                  className="p-2 bg-slate-950 border border-slate-800/80 hover:bg-rose-950/20 hover:border-rose-900/30 text-slate-400 hover:text-rose-400 rounded-xl transition-all"
+                  disabled={deletingSecretNote}
+                  className="p-2 bg-slate-950 border border-slate-800/80 hover:bg-rose-950/20 hover:border-rose-900/30 text-slate-400 hover:text-rose-400 rounded-xl transition-all disabled:opacity-60 disabled:cursor-not-allowed"
                   title="Delete Securely"
                 >
-                  <Trash2 className="h-4 w-4" />
+                  {deletingSecretNote ? (
+                    <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />
+                  ) : (
+                    <Trash2 className="h-4 w-4" />
+                  )}
                 </button>
               )}
               <button
                 onClick={handleSave}
-                disabled={!title.trim() || !content.trim()}
+                disabled={savingSecretNote || !title.trim() || !content.trim()}
                 className={`px-4 py-2 font-bold rounded-xl transition-all flex items-center gap-1.5 text-xs uppercase tracking-wider shadow-md active:scale-[0.98] ${
-                  !title.trim() || !content.trim()
-                    ? "bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700/50"
+                  savingSecretNote || !title.trim() || !content.trim()
+                    ? "bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700/50 disabled:opacity-60 disabled:cursor-not-allowed"
                     : "bg-emerald-500 hover:bg-emerald-400 text-[#05060f] shadow-emerald-500/10"
                 }`}
               >
-                <Save className="h-4 w-4" />
-                <span>Save Securely</span>
+                {savingSecretNote ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>Saving...</span>
+                  </>
+                ) : (
+                  <>
+                    <Save className="h-4 w-4" />
+                    <span>Save Securely</span>
+                  </>
+                )}
               </button>
             </div>
           </div>

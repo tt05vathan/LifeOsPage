@@ -13,7 +13,8 @@ import {
   Clock, 
   Calendar as CalendarIcon,
   ArrowLeft,
-  Check
+  Check,
+  Loader2
 } from "lucide-react";
 
 export default function CalendarPage() {
@@ -28,6 +29,11 @@ export default function CalendarPage() {
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [allDay, setAllDay] = useState(false);
+
+  const [pendingDayCheckDateStrs, setPendingDayCheckDateStrs] = useState<Set<string>>(new Set());
+  const [creatingEvent, setCreatingEvent] = useState(false);
+  const [updatingEvent, setUpdatingEvent] = useState(false);
+  const [deletingEvent, setDeletingEvent] = useState(false);
 
   useEffect(() => {
     loadEvents();
@@ -95,52 +101,67 @@ export default function CalendarPage() {
   };
 
   const handleDayCheckToggle = async (date: Date, isChecked: boolean) => {
+    const dateStr = getLocalDateString(date);
+    if (pendingDayCheckDateStrs.has(dateStr)) return;
+
+    setPendingDayCheckDateStrs((prev) => {
+      const next = new Set(prev);
+      next.add(dateStr);
+      return next;
+    });
+
     // Play sound asynchronously so it doesn't block the React thread
     setTimeout(() => playCheckSound(isChecked), 0);
-
-    const dateStr = getLocalDateString(date);
     
-    if (isChecked) {
-      // Optimistic update: immediately show checkmark
-      const tempId = `temp-${Date.now()}`;
-      const tempEvent: CalendarEvent = {
-        id: tempId,
-        title: "Completed",
-        start_datetime: `${dateStr}T00:00:00`,
-        all_day: true,
-        created_at: new Date().toISOString()
-      };
-      
-      setEvents((prev) => [...prev, tempEvent]);
-      
-      try {
-        const created = await calendarApi.create({
+    try {
+      if (isChecked) {
+        // Optimistic update: immediately show checkmark
+        const tempId = `temp-${Date.now()}`;
+        const tempEvent: CalendarEvent = {
+          id: tempId,
           title: "Completed",
           start_datetime: `${dateStr}T00:00:00`,
           all_day: true,
-        });
-        // Swap temp event for database-persisted event
-        setEvents((prev) => prev.map((ev) => (ev.id === tempId ? created : ev)));
-      } catch (err) {
-        console.error("Failed to create completed event", err);
-        // Rollback optimistic update
-        setEvents((prev) => prev.filter((ev) => ev.id !== tempId));
-      }
-    } else {
-      const existing = getCompletedEventForDate(date);
-      if (existing) {
-        const originalId = existing.id;
-        // Optimistic update: immediately remove checkmark
-        setEvents((prev) => prev.filter((ev) => ev.id !== originalId));
+          created_at: new Date().toISOString()
+        };
+        
+        setEvents((prev) => [...prev, tempEvent]);
         
         try {
-          await calendarApi.delete(originalId);
+          const created = await calendarApi.create({
+            title: "Completed",
+            start_datetime: `${dateStr}T00:00:00`,
+            all_day: true,
+          });
+          // Swap temp event for database-persisted event
+          setEvents((prev) => prev.map((ev) => (ev.id === tempId ? created : ev)));
         } catch (err) {
-          console.error("Failed to delete completed event", err);
+          console.error("Failed to create completed event", err);
           // Rollback optimistic update
-          setEvents((prev) => [...prev, existing]);
+          setEvents((prev) => prev.filter((ev) => ev.id !== tempId));
+        }
+      } else {
+        const existing = getCompletedEventForDate(date);
+        if (existing) {
+          const originalId = existing.id;
+          // Optimistic update: immediately remove checkmark
+          setEvents((prev) => prev.filter((ev) => ev.id !== originalId));
+          
+          try {
+            await calendarApi.delete(originalId);
+          } catch (err) {
+            console.error("Failed to delete completed event", err);
+            // Rollback optimistic update
+            setEvents((prev) => [...prev, existing]);
+          }
         }
       }
+    } finally {
+      setPendingDayCheckDateStrs((prev) => {
+        const next = new Set(prev);
+        next.delete(dateStr);
+        return next;
+      });
     }
   };
 
@@ -165,6 +186,7 @@ export default function CalendarPage() {
     e.preventDefault();
     if (!title.trim()) return;
 
+    setCreatingEvent(true);
     try {
       const created = await calendarApi.create({
         title,
@@ -173,10 +195,12 @@ export default function CalendarPage() {
         end_datetime: endDate || undefined,
         all_day: allDay,
       });
-      setEvents([...events, created]);
+      setEvents((prev) => [...prev, created]);
       closeAddModal();
     } catch (err) {
       console.error("Failed to create event", err);
+    } finally {
+      setCreatingEvent(false);
     }
   }
 
@@ -184,6 +208,7 @@ export default function CalendarPage() {
     e.preventDefault();
     if (!selectedEvent || !title.trim()) return;
 
+    setUpdatingEvent(true);
     try {
       const updated = await calendarApi.update(selectedEvent.id, {
         title,
@@ -192,10 +217,12 @@ export default function CalendarPage() {
         end_datetime: endDate || undefined,
         all_day: allDay,
       });
-      setEvents(events.map((ev) => (ev.id === selectedEvent.id ? updated : ev)));
+      setEvents((prev) => prev.map((ev) => (ev.id === selectedEvent.id ? updated : ev)));
       closeEditModal();
     } catch (err) {
       console.error("Failed to update event", err);
+    } finally {
+      setUpdatingEvent(false);
     }
   }
 
@@ -203,12 +230,15 @@ export default function CalendarPage() {
     if (!selectedEvent) return;
     if (!confirm("Are you sure you want to delete this event?")) return;
 
+    setDeletingEvent(true);
     try {
       await calendarApi.delete(selectedEvent.id);
-      setEvents(events.filter((ev) => ev.id !== selectedEvent.id));
+      setEvents((prev) => prev.filter((ev) => ev.id !== selectedEvent.id));
       closeEditModal();
     } catch (err) {
       console.error("Failed to delete event", err);
+    } finally {
+      setDeletingEvent(false);
     }
   }
 
@@ -318,6 +348,8 @@ export default function CalendarPage() {
           height="70vh"
           dayCellContent={(arg) => {
             const isChecked = !!getCompletedEventForDate(arg.date);
+            const dateStr = getLocalDateString(arg.date);
+            const isPending = pendingDayCheckDateStrs.has(dateStr);
             return (
               <div className="flex flex-col items-center justify-center p-2 w-full h-full min-h-[70px] gap-2 select-none">
                 <span className={`text-base md:text-lg font-black transition-all duration-200 ${
@@ -331,16 +363,24 @@ export default function CalendarPage() {
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
+                    if (isPending) return;
                     handleDayCheckToggle(arg.date, !isChecked);
                   }}
+                  disabled={isPending}
                   className={`h-5 w-5 rounded-md border flex items-center justify-center transition-all duration-200 cursor-pointer active:scale-90 shrink-0 ${
+                    isPending ? "disabled:opacity-60 disabled:cursor-not-allowed" : ""
+                  } ${
                     isChecked
                       ? "bg-emerald-500 border-emerald-450 text-[#05060f] shadow-[0_0_8px_rgba(16,185,129,0.3)] animate-pop"
                       : "border-slate-800 bg-slate-950/80 text-transparent hover:border-emerald-500/30 hover:bg-slate-900"
                   }`}
                   title="Mark Day Work Completed"
                 >
-                  <Check className={`h-3.5 w-3.5 stroke-[3px] transition-transform duration-200 ${isChecked ? "scale-100" : "scale-0"}`} />
+                  {isPending ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-400" />
+                  ) : (
+                    <Check className={`h-3.5 w-3.5 stroke-[3px] transition-transform duration-200 ${isChecked ? "scale-100" : "scale-0"}`} />
+                  )}
                 </button>
               </div>
             );
@@ -425,9 +465,17 @@ export default function CalendarPage() {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl transition-all active:scale-[0.98]"
+                  disabled={creatingEvent}
+                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl transition-all active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  Create Event
+                  {creatingEvent ? (
+                    <span className="inline-flex items-center gap-2">
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Creating...
+                    </span>
+                  ) : (
+                    "Create Event"
+                  )}
                 </button>
               </div>
             </form>
@@ -502,10 +550,15 @@ export default function CalendarPage() {
                 <button
                   type="button"
                   onClick={handleDeleteEvent}
-                  className="px-4 py-2 bg-slate-900 border border-rose-950/20 text-rose-400 hover:bg-rose-950/15 rounded-xl transition-all flex items-center gap-1.5 font-bold uppercase tracking-wider"
+                  disabled={deletingEvent}
+                  className="px-4 py-2 bg-slate-900 border border-rose-950/20 text-rose-400 hover:bg-rose-950/15 rounded-xl transition-all flex items-center gap-1.5 font-bold uppercase tracking-wider disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  <Trash2 className="h-4 w-4" />
-                  <span>Delete Event</span>
+                  {deletingEvent ? (
+                    <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />
+                  ) : (
+                    <Trash2 className="h-4 w-4" />
+                  )}
+                  <span>{deletingEvent ? "Deleting..." : "Delete Event"}</span>
                 </button>
                 <div className="flex gap-2">
                   <button
@@ -517,9 +570,17 @@ export default function CalendarPage() {
                   </button>
                   <button
                     type="submit"
-                    className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl transition-all active:scale-[0.98]"
+                    disabled={updatingEvent}
+                    className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl transition-all active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
                   >
-                    Save
+                    {updatingEvent ? (
+                      <span className="inline-flex items-center gap-2">
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Saving...
+                      </span>
+                    ) : (
+                      "Save"
+                    )}
                   </button>
                 </div>
               </div>

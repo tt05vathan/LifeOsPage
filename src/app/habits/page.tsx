@@ -11,13 +11,17 @@ import {
   Calendar,
   Zap,
   Sparkles,
-  ArrowLeft
+  ArrowLeft,
+  Loader2
 } from "lucide-react";
 
 export default function HabitsPage() {
   const [habits, setHabits] = useState<Habit[]>([]);
   const [name, setName] = useState("");
   const [showAddForm, setShowAddForm] = useState(false);
+
+  const [creatingHabit, setCreatingHabit] = useState(false);
+  const [pendingHabitIds, setPendingHabitIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     loadHabits();
@@ -36,17 +40,27 @@ export default function HabitsPage() {
     e.preventDefault();
     if (!name.trim()) return;
 
+    setCreatingHabit(true);
     try {
       const created = await habitsApi.create({ name });
-      setHabits([...habits, created]);
+      setHabits((prev) => [...prev, created]);
       setName("");
       setShowAddForm(false);
     } catch (err) {
       console.error("Failed to create habit", err);
+    } finally {
+      setCreatingHabit(false);
     }
   }
 
   async function handleCheck(habit: Habit, isChecked: boolean) {
+    if (pendingHabitIds.has(habit.id)) return;
+    setPendingHabitIds((prev) => {
+      const next = new Set(prev);
+      next.add(habit.id);
+      return next;
+    });
+
     try {
       let updated;
       if (isChecked) {
@@ -54,19 +68,38 @@ export default function HabitsPage() {
       } else {
         updated = await habitsApi.uncheck(habit.id);
       }
-      setHabits(habits.map((h) => (h.id === habit.id ? updated : h)));
+      setHabits((prev) => prev.map((h) => (h.id === habit.id ? updated : h)));
     } catch (err) {
       console.error("Failed to update check-in", err);
+    } finally {
+      setPendingHabitIds((prev) => {
+        const next = new Set(prev);
+        next.delete(habit.id);
+        return next;
+      });
     }
   }
 
   async function handleDeleteHabit(id: string) {
     if (!confirm("Are you sure you want to delete this habit?")) return;
+    if (pendingHabitIds.has(id)) return;
+
+    setPendingHabitIds((prev) => {
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
     try {
       await habitsApi.delete(id);
-      setHabits(habits.filter((h) => h.id !== id));
+      setHabits((prev) => prev.filter((h) => h.id !== id));
     } catch (err) {
       console.error("Failed to delete habit", err);
+    } finally {
+      setPendingHabitIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
     }
   }
 
@@ -132,9 +165,14 @@ export default function HabitsPage() {
                   <h3 className="font-bold text-slate-200 text-sm md:text-base tracking-wide truncate max-w-[80%]">{habit.name}</h3>
                   <button
                     onClick={() => handleDeleteHabit(habit.id)}
-                    className="text-slate-655 hover:text-rose-450 transition-colors p-1"
+                    disabled={pendingHabitIds.has(habit.id)}
+                    className="text-slate-655 hover:text-rose-450 transition-colors p-1 disabled:opacity-60 disabled:cursor-not-allowed"
                   >
-                    <Trash2 className="h-4 w-4" />
+                    {pendingHabitIds.has(habit.id) ? (
+                      <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />
+                    ) : (
+                      <Trash2 className="h-4 w-4" />
+                    )}
                   </button>
                 </div>
                 
@@ -180,14 +218,21 @@ export default function HabitsPage() {
                 
                 <button
                   onClick={() => handleCheck(habit, !doneToday)}
+                  disabled={pendingHabitIds.has(habit.id)}
                   className={`px-4 py-2 rounded-xl text-[10px] font-bold uppercase tracking-wider transition-all flex items-center gap-1.5 active:scale-[0.98] ${
+                    pendingHabitIds.has(habit.id) ? "disabled:opacity-60 disabled:cursor-not-allowed" : ""
+                  } ${
                     doneToday
                       ? "bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 shadow-inner"
                       : "bg-emerald-500 hover:bg-emerald-400 text-[#05060f] shadow-lg shadow-emerald-500/10"
                   }`}
                 >
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  <span>{doneToday ? "Completed" : "Check-in"}</span>
+                  {pendingHabitIds.has(habit.id) ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                  )}
+                  <span>{pendingHabitIds.has(habit.id) ? "Updating..." : doneToday ? "Completed" : "Check-in"}</span>
                 </button>
               </div>
             </div>
@@ -235,9 +280,17 @@ export default function HabitsPage() {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl transition-all active:scale-[0.98]"
+                  disabled={creatingHabit}
+                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl transition-all active:scale-[0.98] disabled:opacity-60"
                 >
-                  Create Habit
+                  {creatingHabit ? (
+                    <span className="inline-flex items-center gap-2">
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Creating...
+                    </span>
+                  ) : (
+                    "Create Habit"
+                  )}
                 </button>
               </div>
             </form>

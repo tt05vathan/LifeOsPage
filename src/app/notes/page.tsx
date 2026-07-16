@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { notesApi, Note } from "../../services/api";
+import { downloadTextFile } from "../../lib/download";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { 
@@ -11,6 +12,7 @@ import {
   Trash2, 
   Plus, 
   Upload, 
+  Download,
   Edit, 
   Eye, 
   Save,
@@ -19,7 +21,8 @@ import {
   Sparkles,
   ArrowLeft,
   Maximize2,
-  X
+  X,
+  Loader2
 } from "lucide-react";
 
 export default function NotesPage() {
@@ -44,6 +47,10 @@ export default function NotesPage() {
   const [importTags, setImportTags] = useState("");
   const [showImportDialog, setShowImportDialog] = useState(false);
   const [mounted, setMounted] = useState(false);
+
+  const [savingNote, setSavingNote] = useState(false);
+  const [importingMarkdown, setImportingMarkdown] = useState(false);
+  const [pendingNoteIds, setPendingNoteIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     setMounted(true);
@@ -105,6 +112,7 @@ export default function NotesPage() {
 
   async function handleSave() {
     if (!title.trim() || !content.trim()) return;
+    if (savingNote) return;
 
     const noteData = {
       title,
@@ -114,49 +122,81 @@ export default function NotesPage() {
       tags: tags.split(",").map(t => t.trim()).filter(Boolean),
     };
 
+    setSavingNote(true);
     try {
       if (selectedNote?.id) {
         const updated = await notesApi.update(selectedNote.id, noteData);
-        setNotes(notes.map((n) => (n.id === selectedNote.id ? updated : n)));
+        setNotes((prev) => prev.map((n) => (n.id === selectedNote.id ? updated : n)));
         setSelectedNote(updated);
       } else {
         const created = await notesApi.create(noteData);
-        setNotes([created, ...notes]);
+        setNotes((prev) => [created, ...prev]);
         setSelectedNote(created);
       }
       setIsEditing(false);
     } catch (err) {
       console.error("Failed to save note", err);
+    } finally {
+      setSavingNote(false);
     }
   }
 
   async function handleDelete(id: string) {
     if (!confirm("Are you sure you want to delete this note?")) return;
+    if (pendingNoteIds.has(id)) return;
+
+    setPendingNoteIds((prev) => {
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
+
     try {
       await notesApi.delete(id);
-      const remaining = notes.filter((n) => n.id !== id);
-      setNotes(remaining);
-      if (remaining.length > 0) {
-        selectNote(remaining[0]);
-      } else {
-        setSelectedNote(null);
-        setTitle("");
-        setContent("");
-      }
+      setNotes((prev) => {
+        const remaining = prev.filter((n) => n.id !== id);
+        if (remaining.length > 0) {
+          selectNote(remaining[0]);
+        } else {
+          setSelectedNote(null);
+          setTitle("");
+          setContent("");
+        }
+        return remaining;
+      });
     } catch (err) {
       console.error("Failed to delete note", err);
+    } finally {
+      setPendingNoteIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
     }
   }
 
   async function toggleFavorite(note: Note) {
+    if (pendingNoteIds.has(note.id)) return;
+    setPendingNoteIds((prev) => {
+      const next = new Set(prev);
+      next.add(note.id);
+      return next;
+    });
+
     try {
       const updated = await notesApi.update(note.id, { is_favorite: !note.is_favorite });
-      setNotes(notes.map((n) => (n.id === note.id ? updated : n)));
+      setNotes((prev) => prev.map((n) => (n.id === note.id ? updated : n)));
       if (selectedNote?.id === note.id) {
         setSelectedNote(updated);
       }
     } catch (err) {
       console.error("Failed to toggle favorite", err);
+    } finally {
+      setPendingNoteIds((prev) => {
+        const next = new Set(prev);
+        next.delete(note.id);
+        return next;
+      });
     }
   }
 
@@ -171,6 +211,24 @@ export default function NotesPage() {
     setViewMode("edit");
   }
 
+  function slugifyTitle(input: string) {
+    return input
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/(^-|-$)/g, "");
+  }
+
+  function handleDownloadMarkdown() {
+    if (!content.trim()) return;
+    const headingTitle = title.trim() || "Untitled Note";
+    const safeSlug = slugifyTitle(headingTitle) || "untitled";
+    const filename = `${safeSlug}.md`;
+    const body = `# ${headingTitle}\n\n${content}`;
+
+    downloadTextFile(filename, body, "text/markdown;charset=utf-8");
+  }
+
   // Entering fullscreen always drops into the read-only Live Canvas view
   function enterFullScreen() {
     setViewMode("preview");
@@ -180,6 +238,9 @@ export default function NotesPage() {
   async function handleImportMarkdown(e: React.FormEvent) {
     e.preventDefault();
     if (!importFile) return;
+    if (importingMarkdown) return;
+
+    setImportingMarkdown(true);
 
     const formData = new FormData();
     formData.append("file", importFile);
@@ -189,7 +250,7 @@ export default function NotesPage() {
 
     try {
       const imported = await notesApi.importMarkdown(formData);
-      setNotes([imported, ...notes]);
+      setNotes((prev) => [imported, ...prev]);
       selectNote(imported);
       setShowImportDialog(false);
       setImportFile(null);
@@ -197,6 +258,8 @@ export default function NotesPage() {
       setImportTags("");
     } catch (err) {
       alert("Failed to import markdown file.");
+    } finally {
+      setImportingMarkdown(false);
     }
   }
 
@@ -250,6 +313,14 @@ export default function NotesPage() {
               >
                 <Upload className="h-3.5 w-3.5" />
               </button>
+                <button
+                  onClick={handleDownloadMarkdown}
+                  disabled={!content.trim()}
+                  className="p-2 bg-slate-900 border border-slate-800 hover:border-emerald-500/20 text-slate-400 hover:text-emerald-400 rounded-xl transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                  title="Download Markdown"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                </button>
               <button
                 onClick={handleCreateNew}
                 className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] rounded-xl transition-all flex items-center gap-1 font-bold text-[10px] uppercase tracking-wider shadow-md shadow-emerald-500/10 active:scale-[0.98]"
@@ -332,9 +403,14 @@ export default function NotesPage() {
                       e.stopPropagation();
                       toggleFavorite(note);
                     }}
-                    className="text-slate-600 hover:text-amber-450 transition-colors"
+                    disabled={pendingNoteIds.has(note.id)}
+                    className="text-slate-600 hover:text-amber-450 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
                   >
-                    <Star className={`h-3.5 w-3.5 ${note.is_favorite ? "fill-amber-400 text-amber-400" : ""}`} />
+                    {pendingNoteIds.has(note.id) ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-400" />
+                    ) : (
+                      <Star className={`h-3.5 w-3.5 ${note.is_favorite ? "fill-amber-400 text-amber-400" : ""}`} />
+                    )}
                   </button>
                 </div>
                 
@@ -411,18 +487,33 @@ export default function NotesPage() {
                   {selectedNote && (
                     <button
                       onClick={() => handleDelete(selectedNote.id)}
-                      className="p-2 bg-slate-950 border border-slate-800/80 hover:bg-rose-950/20 hover:border-rose-900/30 text-slate-400 hover:text-rose-455 rounded-xl transition-all"
+                      disabled={pendingNoteIds.has(selectedNote.id)}
+                      className="p-2 bg-slate-950 border border-slate-800/80 hover:bg-rose-950/20 hover:border-rose-900/30 text-slate-400 hover:text-rose-455 rounded-xl transition-all disabled:opacity-60 disabled:cursor-not-allowed"
                       title="Delete Document"
                     >
-                      <Trash2 className="h-4 w-4" />
+                      {pendingNoteIds.has(selectedNote.id) ? (
+                        <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />
+                      ) : (
+                        <Trash2 className="h-4 w-4" />
+                      )}
                     </button>
                   )}
                   <button
                     onClick={handleSave}
-                    className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl transition-all flex items-center gap-1.5 text-xs uppercase tracking-wider shadow-md shadow-emerald-500/10 active:scale-[0.98]"
+                    disabled={savingNote}
+                    className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl transition-all flex items-center gap-1.5 text-xs uppercase tracking-wider shadow-md shadow-emerald-500/10 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
                   >
-                    <Save className="h-4 w-4" />
-                    <span>Save Changes</span>
+                    {savingNote ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <span>Saving...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Save className="h-4 w-4" />
+                        <span>Save Changes</span>
+                      </>
+                    )}
                   </button>
                 </div>
               </div>
@@ -637,9 +728,17 @@ export default function NotesPage() {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl transition-all active:scale-[0.98]"
+                  disabled={importingMarkdown}
+                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl transition-all active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  Upload & Import
+                  {importingMarkdown ? (
+                    <span className="inline-flex items-center gap-2">
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Importing...
+                    </span>
+                  ) : (
+                    "Upload & Import"
+                  )}
                 </button>
               </div>
             </form>

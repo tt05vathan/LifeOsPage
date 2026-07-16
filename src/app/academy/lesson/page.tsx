@@ -163,6 +163,7 @@ export default function LessonPage() {
   const [notesSaved, setNotesSaved] = useState(false);
   const [error, setError] = useState("");
   const [regLoading, setRegLoading] = useState(false);
+  const [completeLoading, setCompleteLoading] = useState(false);
   const [isFullScreen, setIsFullScreen] = useState(false);
   const [mounted, setMounted] = useState(false);
 
@@ -418,6 +419,9 @@ export default function LessonPage() {
   // Mark lesson as complete
   const handleCompleteLesson = async () => {
     if (!lesson) return;
+    if (completeLoading) return;
+
+    setCompleteLoading(true);
 
     try {
       const finalScore = score !== null ? score : 0;
@@ -425,6 +429,8 @@ export default function LessonPage() {
       router.push("/academy");
     } catch (err) {
       setError("Failed to mark lesson as completed.");
+    } finally {
+      setCompleteLoading(false);
     }
   };
 
@@ -547,9 +553,17 @@ export default function LessonPage() {
             </button>
             <button
               onClick={handleCompleteLesson}
-              className="px-4 py-2 bg-gradient-to-r from-violet-500 to-fuchsia-500 hover:from-violet-400 hover:to-fuchsia-400 text-slate-950 font-bold rounded-xl text-[10px] uppercase tracking-wider transition-all shadow-md active:scale-[0.98]"
+              disabled={completeLoading}
+              className="px-4 py-2 bg-gradient-to-r from-violet-500 to-fuchsia-500 hover:from-violet-400 hover:to-fuchsia-400 text-slate-950 font-bold rounded-xl text-[10px] uppercase tracking-wider transition-all shadow-md active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              Mark Lesson Completed
+              {completeLoading ? (
+                <span className="inline-flex items-center gap-2">
+                  <div className="animate-spin rounded-full h-3 w-3 border border-slate-900 border-t-violet-250" />
+                  Completing...
+                </span>
+              ) : (
+                "Mark Lesson Completed"
+              )}
             </button>
           </div>
         </div>
@@ -699,9 +713,17 @@ export default function LessonPage() {
                   </div>
                   <button
                     onClick={handleCompleteLesson}
-                    className="px-5 py-3 bg-gradient-to-r from-violet-500 to-fuchsia-500 hover:from-violet-400 hover:to-fuchsia-400 text-slate-950 font-bold rounded-xl text-[10px] uppercase tracking-widest transition-all"
+                    disabled={completeLoading}
+                    className="px-5 py-3 bg-gradient-to-r from-violet-500 to-fuchsia-500 hover:from-violet-400 hover:to-fuchsia-400 text-slate-950 font-bold rounded-xl text-[10px] uppercase tracking-widest transition-all disabled:opacity-60 disabled:cursor-not-allowed"
                   >
-                    Complete & Back to Academy
+                    {completeLoading ? (
+                      <span className="inline-flex items-center gap-2">
+                        <div className="animate-spin rounded-full h-3 w-3 border border-slate-900 border-t-violet-250" />
+                        Completing...
+                      </span>
+                    ) : (
+                      "Complete & Back to Academy"
+                    )}
                   </button>
                 </div>
               )}
@@ -886,9 +908,17 @@ export default function LessonPage() {
                           handleCompleteLesson();
                           setIsFullScreen(false);
                         }}
-                        className="px-5 py-3 bg-gradient-to-r from-violet-500 to-fuchsia-500 hover:from-violet-400 hover:to-fuchsia-400 text-slate-950 font-bold rounded-xl text-[10px] uppercase tracking-widest transition-all cursor-pointer"
+                        disabled={completeLoading}
+                        className="px-5 py-3 bg-gradient-to-r from-violet-500 to-fuchsia-500 hover:from-violet-400 hover:to-fuchsia-400 text-slate-950 font-bold rounded-xl text-[10px] uppercase tracking-widest transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                       >
-                        Complete & Exit Fullscreen
+                        {completeLoading ? (
+                          <span className="inline-flex items-center gap-2">
+                            <div className="animate-spin rounded-full h-3 w-3 border border-slate-900 border-t-violet-250" />
+                            Completing...
+                          </span>
+                        ) : (
+                          "Complete & Exit Fullscreen"
+                        )}
                       </button>
                     </div>
                   )}

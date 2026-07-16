@@ -12,13 +12,17 @@ import {
   AlertCircle,
   Sparkles,
   ClipboardList,
-  ArrowLeft
+  ArrowLeft,
+  Loader2
 } from "lucide-react";
 
 export default function TasksPage() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [filter, setFilter] = useState<"all" | "pending" | "completed" | "today">("pending");
   const [activeParticles, setActiveParticles] = useState<{ id: number; x: number; y: number; dx: string; dy: string; color: string; size: number }[]>([]);
+
+  const [creatingTask, setCreatingTask] = useState(false);
+  const [pendingTaskIds, setPendingTaskIds] = useState<Set<string>>(new Set());
   
   // New task inputs
   const [title, setTitle] = useState("");
@@ -61,6 +65,7 @@ export default function TasksPage() {
   };
 
   const handleCompleteToggleClick = (e: React.MouseEvent, task: Task) => {
+    if (pendingTaskIds.has(task.id)) return;
     if (!task.completed) {
       playSuccessSound();
       const rect = e.currentTarget.getBoundingClientRect();
@@ -95,6 +100,7 @@ export default function TasksPage() {
     e.preventDefault();
     if (!title.trim()) return;
 
+    setCreatingTask(true);
     try {
       const created = await tasksApi.create({
         title,
@@ -104,7 +110,7 @@ export default function TasksPage() {
         status: "pending",
         completed: false
       });
-      setTasks([created, ...tasks]);
+      setTasks((prev) => [created, ...prev]);
       setTitle("");
       setDescription("");
       setDueDate("");
@@ -112,10 +118,19 @@ export default function TasksPage() {
       setShowAddForm(false);
     } catch (err) {
       console.error("Failed to create task", err);
+    } finally {
+      setCreatingTask(false);
     }
   }
 
   async function handleToggleComplete(task: Task) {
+    if (pendingTaskIds.has(task.id)) return;
+    setPendingTaskIds((prev) => {
+      const next = new Set(prev);
+      next.add(task.id);
+      return next;
+    });
+
     const nextCompleted = !task.completed;
     
     // Optimistic Update
@@ -141,16 +156,34 @@ export default function TasksPage() {
       setTasks((prev) =>
         prev.map((t) => (t.id === task.id ? task : t))
       );
+    } finally {
+      setPendingTaskIds((prev) => {
+        const next = new Set(prev);
+        next.delete(task.id);
+        return next;
+      });
     }
   }
 
   async function handleDeleteTask(id: string) {
     if (!confirm("Are you sure you want to delete this task?")) return;
+    if (pendingTaskIds.has(id)) return;
+    setPendingTaskIds((prev) => {
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
     try {
       await tasksApi.delete(id);
-      setTasks(tasks.filter((t) => t.id !== id));
+      setTasks((prev) => prev.filter((t) => t.id !== id));
     } catch (err) {
       console.error("Failed to delete task", err);
+    } finally {
+      setPendingTaskIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
     }
   }
 
@@ -230,9 +263,12 @@ export default function TasksPage() {
             <div className="flex items-start gap-4">
               <button
                 onClick={(e) => handleCompleteToggleClick(e, task)}
-                className="mt-1 text-slate-500 hover:text-emerald-450 transition-all shrink-0 active:scale-95"
+                disabled={pendingTaskIds.has(task.id)}
+                className="mt-1 text-slate-500 hover:text-emerald-450 transition-all shrink-0 active:scale-95 disabled:opacity-60"
               >
-                {task.completed ? (
+                {pendingTaskIds.has(task.id) ? (
+                  <Loader2 className="h-5.5 w-5.5 animate-spin text-emerald-400" />
+                ) : task.completed ? (
                   <CheckCircle2 className="h-5.5 w-5.5 text-emerald-400 fill-emerald-500/5 animate-pop" />
                 ) : (
                   <Circle className="h-5.5 w-5.5 hover:stroke-emerald-400" />
@@ -267,9 +303,14 @@ export default function TasksPage() {
 
             <button
               onClick={() => handleDeleteTask(task.id)}
-              className="p-2 border border-transparent hover:border-slate-800 text-slate-600 hover:text-rose-400 hover:bg-rose-950/10 rounded-xl transition-all"
+              disabled={pendingTaskIds.has(task.id)}
+              className="p-2 border border-transparent hover:border-slate-800 text-slate-600 hover:text-rose-400 hover:bg-rose-950/10 rounded-xl transition-all disabled:opacity-60"
             >
-              <Trash2 className="h-4 w-4" />
+              {pendingTaskIds.has(task.id) ? (
+                <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />
+              ) : (
+                <Trash2 className="h-4 w-4" />
+              )}
             </button>
           </div>
         ))}
@@ -347,9 +388,17 @@ export default function TasksPage() {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl transition-all active:scale-[0.98]"
+                  disabled={creatingTask}
+                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl transition-all active:scale-[0.98] disabled:opacity-60"
                 >
-                  Create Task
+                  {creatingTask ? (
+                    <span className="inline-flex items-center gap-2">
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Creating...
+                    </span>
+                  ) : (
+                    "Create Task"
+                  )}
                 </button>
               </div>
             </form>

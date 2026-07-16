@@ -13,7 +13,8 @@ import {
   Activity,
   Heart,
   BookOpen,
-  ArrowLeft
+  ArrowLeft,
+  Loader2
 } from "lucide-react";
 
 export default function JournalPage() {
@@ -22,6 +23,9 @@ export default function JournalPage() {
   const [content, setContent] = useState("");
   const [mood, setMood] = useState("Productive");
   const [showAddForm, setShowAddForm] = useState(false);
+
+  const [creatingEntry, setCreatingEntry] = useState(false);
+  const [pendingEntryIds, setPendingEntryIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     loadEntries();
@@ -40,29 +44,45 @@ export default function JournalPage() {
     e.preventDefault();
     if (!content.trim()) return;
 
+    setCreatingEntry(true);
     try {
       const created = await journalApi.create({
         title: title || "Daily Reflection",
         content,
         mood
       });
-      setEntries([created, ...entries]);
+      setEntries((prev) => [created, ...prev]);
       setTitle("");
       setContent("");
       setMood("Productive");
       setShowAddForm(false);
     } catch (err) {
       console.error("Failed to create entry", err);
+    } finally {
+      setCreatingEntry(false);
     }
   }
 
   async function handleDeleteEntry(id: string) {
     if (!confirm("Are you sure you want to delete this journal entry?")) return;
+    if (pendingEntryIds.has(id)) return;
+
+    setPendingEntryIds((prev) => {
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
     try {
       await journalApi.delete(id);
-      setEntries(entries.filter((entry) => entry.id !== id));
+      setEntries((prev) => prev.filter((entry) => entry.id !== id));
     } catch (err) {
       console.error("Failed to delete entry", err);
+    } finally {
+      setPendingEntryIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
     }
   }
 
@@ -152,9 +172,14 @@ export default function JournalPage() {
                   )}
                   <button
                     onClick={() => handleDeleteEntry(entry.id)}
-                    className="p-1.5 border border-transparent hover:border-slate-800 text-slate-600 hover:text-rose-455 hover:bg-rose-950/10 rounded-xl transition-all"
+                    disabled={pendingEntryIds.has(entry.id)}
+                    className="p-1.5 border border-transparent hover:border-slate-800 text-slate-600 hover:text-rose-455 hover:bg-rose-950/10 rounded-xl transition-all disabled:opacity-60 disabled:cursor-not-allowed"
                   >
-                    <Trash2 className="h-4 w-4" />
+                    {pendingEntryIds.has(entry.id) ? (
+                      <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />
+                    ) : (
+                      <Trash2 className="h-4 w-4" />
+                    )}
                   </button>
                 </div>
               </div>
@@ -233,9 +258,17 @@ export default function JournalPage() {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl transition-all active:scale-[0.98]"
+                  disabled={creatingEntry}
+                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl transition-all active:scale-[0.98] disabled:opacity-60"
                 >
-                  Save Entry
+                  {creatingEntry ? (
+                    <span className="inline-flex items-center gap-2">
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Saving...
+                    </span>
+                  ) : (
+                    "Save Entry"
+                  )}
                 </button>
               </div>
             </form>

@@ -109,7 +109,8 @@ export default function SearchPage() {
         </div>
         <button
           type="submit"
-          className="bg-emerald-500 hover:bg-emerald-400 text-[#05060f] px-6 py-3.5 rounded-xl font-bold text-xs md:text-sm uppercase tracking-wider transition-all shadow-lg shadow-emerald-500/10 active:scale-[0.98]"
+          disabled={loading}
+          className="bg-emerald-500 hover:bg-emerald-400 text-[#05060f] px-6 py-3.5 rounded-xl font-bold text-xs md:text-sm uppercase tracking-wider transition-all shadow-lg shadow-emerald-500/10 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
         >
           {loading ? "Searching" : "Search"}
         </button>
