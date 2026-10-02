@@ -151,20 +151,38 @@ export const knowledgeApi = {
 };
 
 // Tasks APIs
+export interface TaskSubtask {
+  id: string;
+  title: string;
+  completed: boolean;
+}
+
+export interface TaskActivity {
+  id: string;
+  user: string;
+  action: string;
+  timestamp: string;
+}
+
 export interface TaskLog {
   id: string;
   task_id: string;
   completed_date: string;
 }
+
 export interface Task {
   id: string;
   title: string;
   description?: string;
   due_date?: string;
   priority?: string;
+  category?: string;
+  assignee?: string;
   status: string;
   completed: boolean;
   created_at: string;
+  subtasks?: TaskSubtask[];
+  activity?: TaskActivity[];
   logs: TaskLog[];
 }
 export const tasksApi = {
