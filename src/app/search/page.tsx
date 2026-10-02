@@ -76,7 +76,7 @@ export default function SearchPage() {
   };
 
   return (
-    <div className="space-y-6 max-w-4xl animate-fade-in-up">
+    <div className="space-y-6 w-full animate-fade-in-up">
       {/* Header */}
       <div className="flex items-center gap-3">
         <Link 
