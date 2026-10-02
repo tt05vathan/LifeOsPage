@@ -964,10 +964,10 @@ export default function TasksPage() {
                   onDrop={() => handleDropOnColumn(col.id)}
                   className={`flex flex-col bg-[#0a0e18] rounded-xl p-2.5 shadow-sm border ${
                     isInProgress ? "border-emerald-500/30 ring-1 ring-emerald-500/20" : "border-slate-800/60"
-                  } max-h-[820px] w-full`}
+                  } h-[calc(100vh-250px)] min-h-[500px] max-h-[780px] w-full`}
                 >
                   {/* Column Header */}
-                  <div className="flex items-center justify-between px-1 py-1 mb-2">
+                  <div className="flex items-center justify-between px-1 py-1 mb-2 shrink-0">
                     <div className="flex items-center gap-2">
                       <span
                         className={`w-2.5 h-2.5 rounded-full ${col.dotColor} ${
@@ -1004,8 +1004,8 @@ export default function TasksPage() {
                     </div>
                   </div>
 
-                  {/* Task List */}
-                  <div className="flex flex-col gap-2 overflow-y-auto pr-0.5 custom-scrollbar min-h-[120px]">
+                  {/* Task List (Smooth scrollable card list for infinite tasks) */}
+                  <div className="flex-1 flex flex-col gap-2 overflow-y-auto overflow-x-hidden pr-1.5 kanban-scrollable min-h-0">
                     {columnTasks.map((task) => {
                       const stProg = getSubtasksProgress(task.subtasks);
                       const isOverdue =
@@ -1117,7 +1117,7 @@ export default function TasksPage() {
                   {/* Add Task Quick Button */}
                   <button
                     onClick={() => handleOpenCreateDrawer(col.id)}
-                    className="mt-2 w-full py-1.5 flex items-center justify-center gap-1 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-[#171b26] text-xs font-semibold transition-colors"
+                    className="mt-2 w-full py-1.5 flex items-center justify-center gap-1 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-[#171b26] text-xs font-semibold transition-colors shrink-0"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     <span>Add task</span>
