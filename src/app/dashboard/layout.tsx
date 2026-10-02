@@ -55,7 +55,9 @@ export default function DashboardLayout({
   return (
     <div className="min-h-screen bg-[#05060f] text-slate-100 flex flex-col md:flex-row">
       <Sidebar isCollapsed={isSidebarCollapsed} onToggle={handleToggleSidebar} />
-      <main className={`ml-0 ${isSidebarCollapsed ? 'md:ml-16' : 'md:ml-64'} flex-1 px-[10px] py-4 pt-16 md:pt-4 overflow-y-auto min-h-screen transition-all duration-300 w-full`}>
+      <main 
+        className={`ml-0 ${isSidebarCollapsed ? 'md:ml-16' : 'md:ml-64'} flex-1 p-[35px] pt-20 md:pt-[35px] overflow-y-auto min-h-screen transition-all duration-300 w-full`}
+      >
         <div className="w-full animate-fade-in-up">
           {children}
         </div>
