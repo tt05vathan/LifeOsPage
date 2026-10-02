@@ -293,7 +293,7 @@ export default function TasksPage() {
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [sortBy, setSortBy] = useState<"priority" | "due_date" | "title" | "created">("priority");
   
-  // Slide-over Drawer State
+  // Slide-over Drawer State - hidden by default unless a task is clicked or + ADD TASK is pressed
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
@@ -318,7 +318,7 @@ export default function TasksPage() {
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  // Keyboard shortcut listener for Command+K / Ctrl+K
+  // Keyboard shortcut listener for Command+K / Ctrl+K & Escape
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
@@ -342,7 +342,6 @@ export default function TasksPage() {
     try {
       const data = await tasksApi.list();
       if (data && data.length > 0) {
-        // Map backend tasks and populate subtasks/categories if missing
         const mapped = data.map((t) => {
           let status: ColumnStatus = "todo";
           if (t.completed) status = "done";
@@ -363,7 +362,6 @@ export default function TasksPage() {
         });
         setTasks(mapped);
       } else {
-        // Fallback to rich demo data for Sprint 42
         setTasks(INITIAL_DEMO_TASKS);
       }
     } catch (err) {
@@ -374,7 +372,7 @@ export default function TasksPage() {
     }
   }
 
-  // Audio & confetti celebration on task completion
+  // Audio & celebration
   const playSuccessSound = () => {
     if (typeof window === "undefined") return;
     try {
@@ -391,7 +389,7 @@ export default function TasksPage() {
       osc.start();
       osc.stop(ctx.currentTime + 0.35);
     } catch (e) {
-      // Audio playback suppressed or unsupported
+      // Audio suppressed
     }
   };
 
@@ -498,7 +496,7 @@ export default function TasksPage() {
           completed: newTask.completed
         });
       } catch (e) {
-        // Local state already updated
+        // Handled
       }
       setIsDrawerOpen(false);
     } else if (selectedTaskId) {
@@ -533,7 +531,7 @@ export default function TasksPage() {
           completed: isCompleted
         });
       } catch (e) {
-        // Fallback handled
+        // Handled
       }
       setIsDrawerOpen(false);
     }
@@ -705,7 +703,7 @@ export default function TasksPage() {
     });
   }, [tasks, activeScope, searchQuery, priorityFilter, categoryFilter, sortBy]);
 
-  // Helper for priority pill styling
+  // Priority badge styling
   const getPriorityBadgeClass = (priority?: string) => {
     switch (priority?.toLowerCase()) {
       case "urgent":
@@ -729,35 +727,31 @@ export default function TasksPage() {
     return { completed, total, pct };
   };
 
-  const selectedTask = useMemo(() => {
-    return tasks.find((t) => t.id === selectedTaskId) || null;
-  }, [tasks, selectedTaskId]);
-
   return (
-    <div className="flex flex-col w-full relative select-none pb-12">
+    <div className="flex flex-col w-full relative select-none pb-4">
       {/* Top Ambient Glow */}
       <div className="absolute -top-10 left-1/3 w-96 h-32 bg-emerald-500/5 blur-3xl pointer-events-none rounded-full" />
 
       {/* Header Section */}
-      <div className="flex flex-col gap-3 mb-6">
-        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+      <div className="flex flex-col gap-2.5 mb-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Link
               href="/dashboard"
-              className="w-9 h-9 rounded-lg bg-[#1c1f2a] hover:bg-[#262a35] flex items-center justify-center text-slate-400 hover:text-slate-100 transition-all cursor-pointer shadow-sm border border-slate-800/60"
+              className="w-8 h-8 rounded-lg bg-[#1c1f2a] hover:bg-[#262a35] flex items-center justify-center text-slate-400 hover:text-slate-100 transition-all cursor-pointer shadow-sm border border-slate-800/60 shrink-0"
             >
-              <ArrowLeft className="h-4.5 w-4.5" />
+              <ArrowLeft className="h-4 w-4" />
             </Link>
             <div className="flex flex-col">
               <div className="flex items-center gap-2">
                 <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-100 leading-none">
                   Task Management
                 </h1>
-                <span className="text-[11px] font-semibold text-emerald-400 px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20">
+                <span className="text-[10px] font-semibold text-emerald-400 px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20">
                   SPRINT 42
                 </span>
               </div>
-              <p className="text-xs sm:text-sm text-slate-400 mt-1 font-normal">
+              <p className="text-xs text-slate-400 mt-0.5 font-normal">
                 Organize and monitor your personal and career milestones.
               </p>
             </div>
@@ -766,7 +760,7 @@ export default function TasksPage() {
           {/* Action Cluster */}
           <div className="flex items-center gap-2 self-start sm:self-auto">
             {/* View Switcher Tabs */}
-            <div className="flex items-center p-1 rounded-lg bg-[#0a0e18] border border-slate-800/60 shadow-sm">
+            <div className="flex items-center p-0.5 rounded-lg bg-[#0a0e18] border border-slate-800/60 shadow-sm">
               <button
                 onClick={() => setViewMode("board")}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition-all ${
@@ -794,7 +788,7 @@ export default function TasksPage() {
             {/* Add Task Primary CTA Button */}
             <button
               onClick={() => handleOpenCreateDrawer("todo")}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold shadow-[0_0_18px_rgba(16,185,129,0.25)] hover:brightness-110 active:scale-[0.98] transition-all cursor-pointer text-xs tracking-wider uppercase"
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold shadow-[0_0_18px_rgba(16,185,129,0.25)] hover:brightness-110 active:scale-[0.98] transition-all cursor-pointer text-xs tracking-wider uppercase"
             >
               <Plus className="h-4 w-4 stroke-[2.5]" />
               <span>Add Task</span>
@@ -802,48 +796,48 @@ export default function TasksPage() {
           </div>
         </div>
 
-        {/* Compact Stats Matrix (Linear style telemetry strip) */}
-        <div className="flex items-center justify-between px-4 py-2.5 rounded-xl bg-[#0a0e18] border border-slate-800/60 shadow-sm overflow-x-auto gap-4">
-          <div className="flex items-center gap-4 text-slate-400 overflow-x-auto whitespace-nowrap">
-            <div className="flex items-center gap-2 shrink-0">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">TOTAL</span>
-              <span className="text-base font-bold text-slate-100 leading-none">{telemetry.total}</span>
+        {/* Linear style telemetry strip */}
+        <div className="flex items-center justify-between px-3.5 py-2 rounded-xl bg-[#0a0e18] border border-slate-800/60 shadow-sm overflow-x-auto gap-4">
+          <div className="flex items-center gap-3.5 text-slate-400 overflow-x-auto whitespace-nowrap">
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">TOTAL</span>
+              <span className="text-sm font-bold text-slate-100 leading-none">{telemetry.total}</span>
             </div>
-            <div className="w-1 h-3.5 bg-slate-800 shrink-0 rounded-full" />
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="w-1 h-3 bg-slate-800 shrink-0 rounded-full" />
+            <div className="flex items-center gap-1.5 shrink-0">
               <span className="w-2 h-2 rounded-full bg-slate-400" />
               <span className="text-[11px] font-medium text-slate-400">Backlog</span>
-              <span className="text-base font-bold text-slate-100 leading-none">{telemetry.backlog}</span>
+              <span className="text-sm font-bold text-slate-100 leading-none">{telemetry.backlog}</span>
             </div>
-            <div className="w-1 h-3.5 bg-slate-800 shrink-0 rounded-full" />
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="w-1 h-3 bg-slate-800 shrink-0 rounded-full" />
+            <div className="flex items-center gap-1.5 shrink-0">
               <span className="w-2 h-2 rounded-full bg-sky-400" />
               <span className="text-[11px] font-medium text-slate-400">Todo</span>
-              <span className="text-base font-bold text-slate-100 leading-none">{telemetry.todo}</span>
+              <span className="text-sm font-bold text-slate-100 leading-none">{telemetry.todo}</span>
             </div>
-            <div className="w-1 h-3.5 bg-slate-800 shrink-0 rounded-full" />
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="w-1 h-3 bg-slate-800 shrink-0 rounded-full" />
+            <div className="flex items-center gap-1.5 shrink-0">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
               <span className="text-[11px] font-medium text-emerald-400 font-semibold">In Progress</span>
-              <span className="text-base font-bold text-emerald-400 leading-none">{telemetry.inProgress}</span>
+              <span className="text-sm font-bold text-emerald-400 leading-none">{telemetry.inProgress}</span>
             </div>
-            <div className="w-1 h-3.5 bg-slate-800 shrink-0 rounded-full" />
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="w-1 h-3 bg-slate-800 shrink-0 rounded-full" />
+            <div className="flex items-center gap-1.5 shrink-0">
               <span className="w-2 h-2 rounded-full bg-amber-400" />
               <span className="text-[11px] font-medium text-slate-400">Review</span>
-              <span className="text-base font-bold text-slate-100 leading-none">{telemetry.review}</span>
+              <span className="text-sm font-bold text-slate-100 leading-none">{telemetry.review}</span>
             </div>
-            <div className="w-1 h-3.5 bg-slate-800 shrink-0 rounded-full" />
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="w-1 h-3 bg-slate-800 shrink-0 rounded-full" />
+            <div className="flex items-center gap-1.5 shrink-0">
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
               <span className="text-[11px] font-medium text-slate-400">Done</span>
-              <span className="text-base font-bold text-slate-100 leading-none">{telemetry.done}</span>
+              <span className="text-sm font-bold text-slate-100 leading-none">{telemetry.done}</span>
             </div>
           </div>
 
-          <div className="hidden lg:flex items-center gap-3 shrink-0">
-            <div className="flex items-center gap-1.5 text-slate-400 text-xs">
-              <TrendingUp className="h-4 w-4 text-emerald-400" />
+          <div className="hidden lg:flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1 text-slate-400 text-xs">
+              <TrendingUp className="h-3.5 w-3.5 text-emerald-400" />
               <span>
                 Velocity:{" "}
                 <strong className="text-slate-100 font-bold">{telemetry.velocity}%</strong> completion
@@ -854,14 +848,14 @@ export default function TasksPage() {
       </div>
 
       {/* Filter & Operational Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 mb-4">
         {/* Left Filter Cluster */}
         <div className="flex flex-wrap items-center gap-2">
           {/* Scope Pill */}
           <div className="flex items-center p-0.5 rounded-lg bg-[#0a0e18] border border-slate-800/60">
             <button
               onClick={() => setActiveScope("my")}
-              className={`px-3 py-1 rounded text-xs font-semibold transition-all ${
+              className={`px-2.5 py-1 rounded text-xs font-semibold transition-all ${
                 activeScope === "my"
                   ? "bg-[#262a35] text-slate-100 shadow-sm"
                   : "text-slate-400 hover:text-slate-200"
@@ -871,7 +865,7 @@ export default function TasksPage() {
             </button>
             <button
               onClick={() => setActiveScope("all")}
-              className={`px-3 py-1 rounded text-xs font-semibold transition-all ${
+              className={`px-2.5 py-1 rounded text-xs font-semibold transition-all ${
                 activeScope === "all"
                   ? "bg-[#262a35] text-slate-100 shadow-sm"
                   : "text-slate-400 hover:text-slate-200"
@@ -883,59 +877,56 @@ export default function TasksPage() {
 
           {/* Quick Search Input */}
           <div className="relative flex items-center">
-            <Search className="absolute left-3 text-slate-400 h-3.5 w-3.5 pointer-events-none" />
+            <Search className="absolute left-2.5 text-slate-400 h-3.5 w-3.5 pointer-events-none" />
             <input
               ref={searchInputRef}
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Filter tasks by name or id..."
-              className="bg-[#0a0e18] border border-slate-800/60 text-slate-200 placeholder:text-slate-500 text-xs pl-8 pr-12 py-1.5 rounded-lg focus:outline-none focus:border-emerald-500/40 w-56 sm:w-64 shadow-sm transition-all"
+              className="bg-[#0a0e18] border border-slate-800/60 text-slate-200 placeholder:text-slate-500 text-xs pl-8 pr-11 py-1.5 rounded-lg focus:outline-none focus:border-emerald-500/40 w-52 sm:w-60 shadow-sm transition-all"
             />
-            <span className="absolute right-2.5 px-1.5 py-0.5 rounded bg-[#262a35] text-slate-400 text-[10px] font-mono leading-none pointer-events-none">
+            <span className="absolute right-2 px-1 py-0.5 rounded bg-[#262a35] text-slate-400 text-[9px] font-mono leading-none pointer-events-none">
               ⌘K
             </span>
           </div>
 
-          {/* Dropdown Filter Pills */}
-          <div className="flex items-center gap-1.5">
-            {/* Priority Filter */}
-            <div className="relative">
-              <select
-                value={priorityFilter}
-                onChange={(e) => setPriorityFilter(e.target.value)}
-                className="appearance-none flex items-center gap-1 pl-7 pr-6 py-1.5 rounded-lg bg-[#0a0e18] hover:bg-[#1c1f2a] border border-slate-800/60 text-slate-300 font-semibold text-xs shadow-sm transition-colors cursor-pointer focus:outline-none"
-              >
-                <option value="all">Priority: All</option>
-                <option value="urgent">Urgent</option>
-                <option value="high">High</option>
-                <option value="medium">Medium</option>
-                <option value="low">Low</option>
-              </select>
-              <Flag className="h-3.5 w-3.5 text-amber-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <ChevronDown className="h-3 w-3 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-            </div>
+          {/* Priority Filter */}
+          <div className="relative">
+            <select
+              value={priorityFilter}
+              onChange={(e) => setPriorityFilter(e.target.value)}
+              className="appearance-none flex items-center gap-1 pl-7 pr-6 py-1.5 rounded-lg bg-[#0a0e18] hover:bg-[#1c1f2a] border border-slate-800/60 text-slate-300 font-semibold text-xs shadow-sm transition-colors cursor-pointer focus:outline-none"
+            >
+              <option value="all">Priority: All</option>
+              <option value="urgent">Urgent</option>
+              <option value="high">High</option>
+              <option value="medium">Medium</option>
+              <option value="low">Low</option>
+            </select>
+            <Flag className="h-3.5 w-3.5 text-amber-400 absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <ChevronDown className="h-3 w-3 text-slate-400 absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          </div>
 
-            {/* Category Filter */}
-            <div className="relative">
-              <select
-                value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value)}
-                className="appearance-none flex items-center gap-1 pl-7 pr-6 py-1.5 rounded-lg bg-[#0a0e18] hover:bg-[#1c1f2a] border border-slate-800/60 text-slate-300 font-semibold text-xs shadow-sm transition-colors cursor-pointer focus:outline-none"
-              >
-                <option value="all">Category: All</option>
-                <option value="engineering">Engineering</option>
-                <option value="backend api">Backend API</option>
-                <option value="inventory">Inventory</option>
-                <option value="finance">Finance</option>
-                <option value="workflow">Workflow</option>
-                <option value="infra">Infra</option>
-                <option value="security">Security</option>
-                <option value="qa / bug">QA / Bug</option>
-              </select>
-              <SlidersHorizontal className="h-3.5 w-3.5 text-emerald-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <ChevronDown className="h-3 w-3 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-            </div>
+          {/* Category Filter */}
+          <div className="relative">
+            <select
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              className="appearance-none flex items-center gap-1 pl-7 pr-6 py-1.5 rounded-lg bg-[#0a0e18] hover:bg-[#1c1f2a] border border-slate-800/60 text-slate-300 font-semibold text-xs shadow-sm transition-colors cursor-pointer focus:outline-none"
+            >
+              <option value="all">Category: All</option>
+              <option value="engineering">Engineering</option>
+              <option value="backend api">Backend API</option>
+              <option value="inventory">Inventory</option>
+              <option value="finance">Finance</option>
+              <option value="workflow">Workflow</option>
+              <option value="infra">Infra</option>
+              <option value="security">Security</option>
+              <option value="qa / bug">QA / Bug</option>
+            </select>
+            <SlidersHorizontal className="h-3.5 w-3.5 text-emerald-400 absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <ChevronDown className="h-3 w-3 text-slate-400 absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
         </div>
 
@@ -952,16 +943,16 @@ export default function TasksPage() {
               <option value="title">Sort: Title</option>
               <option value="created">Sort: Created</option>
             </select>
-            <SlidersHorizontal className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <ChevronDown className="h-3 w-3 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <SlidersHorizontal className="h-3.5 w-3.5 text-slate-400 absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <ChevronDown className="h-3 w-3 text-slate-400 absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
         </div>
       </div>
 
-      {/* VIEW: KANBAN BOARD */}
+      {/* VIEW: KANBAN BOARD (Edge-to-edge full width layout) */}
       {viewMode === "board" && (
-        <div className="relative w-full overflow-x-auto pb-6">
-          <div className="grid grid-flow-col auto-cols-[300px] sm:auto-cols-[320px] gap-4 min-h-[620px] items-start">
+        <div className="w-full overflow-x-auto pb-4">
+          <div className="grid grid-flow-col auto-cols-[minmax(260px,1fr)] gap-3 min-h-[640px] items-start w-full">
             {COLUMNS.map((col) => {
               const columnTasks = filteredTasks.filter((t) => (t.status || "todo") === col.id);
               const isInProgress = col.id === "in_progress";
@@ -971,12 +962,12 @@ export default function TasksPage() {
                   key={col.id}
                   onDragOver={handleDragOver}
                   onDrop={() => handleDropOnColumn(col.id)}
-                  className={`flex flex-col bg-[#0a0e18] rounded-xl p-3 shadow-sm border ${
+                  className={`flex flex-col bg-[#0a0e18] rounded-xl p-2.5 shadow-sm border ${
                     isInProgress ? "border-emerald-500/30 ring-1 ring-emerald-500/20" : "border-slate-800/60"
-                  } max-h-[820px]`}
+                  } max-h-[820px] w-full`}
                 >
                   {/* Column Header */}
-                  <div className="flex items-center justify-between px-1 py-1.5 mb-2">
+                  <div className="flex items-center justify-between px-1 py-1 mb-2">
                     <div className="flex items-center gap-2">
                       <span
                         className={`w-2.5 h-2.5 rounded-full ${col.dotColor} ${
@@ -987,11 +978,11 @@ export default function TasksPage() {
                         {col.label}
                       </span>
                       {isInProgress ? (
-                        <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 font-bold text-[11px] text-emerald-400">
+                        <span className="px-1.5 py-0.2 rounded-full bg-emerald-500/10 font-bold text-[10px] text-emerald-400">
                           {columnTasks.length} / {col.limit} WIP
                         </span>
                       ) : (
-                        <span className="px-1.5 py-0.5 rounded-full bg-[#1c1f2a] font-semibold text-[11px] text-slate-400">
+                        <span className="px-1.5 py-0.2 rounded-full bg-[#1c1f2a] font-semibold text-[10px] text-slate-400">
                           {columnTasks.length}
                         </span>
                       )}
@@ -1014,7 +1005,7 @@ export default function TasksPage() {
                   </div>
 
                   {/* Task List */}
-                  <div className="flex flex-col gap-2.5 overflow-y-auto pr-0.5 custom-scrollbar min-h-[120px]">
+                  <div className="flex flex-col gap-2 overflow-y-auto pr-0.5 custom-scrollbar min-h-[120px]">
                     {columnTasks.map((task) => {
                       const stProg = getSubtasksProgress(task.subtasks);
                       const isOverdue =
@@ -1028,7 +1019,7 @@ export default function TasksPage() {
                           draggable
                           onDragStart={() => handleDragStart(task.id)}
                           onClick={() => handleOpenTask(task)}
-                          className={`p-3.5 rounded-lg bg-[#171b26] hover:bg-[#1c1f2a] border border-slate-800/60 cursor-grab active:cursor-grabbing shadow-sm hover:shadow-md transition-all flex flex-col gap-2.5 group relative overflow-hidden ${
+                          className={`p-3 rounded-lg bg-[#171b26] hover:bg-[#1c1f2a] border border-slate-800/60 cursor-grab active:cursor-grabbing shadow-sm hover:shadow-md transition-all flex flex-col gap-2 group relative overflow-hidden ${
                             task.completed ? "opacity-75" : ""
                           }`}
                         >
@@ -1038,11 +1029,11 @@ export default function TasksPage() {
                           )}
 
                           <div className="flex items-start justify-between gap-2">
-                            <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[#262a35] text-slate-300">
+                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-[#262a35] text-slate-300">
                               {task.category || "TASK"}
                             </span>
                             <span
-                              className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${getPriorityBadgeClass(
+                              className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider ${getPriorityBadgeClass(
                                 task.priority
                               )}`}
                             >
@@ -1051,7 +1042,7 @@ export default function TasksPage() {
                           </div>
 
                           <h4
-                            className={`font-semibold text-xs sm:text-sm tracking-normal transition-colors line-clamp-2 ${
+                            className={`font-semibold text-xs tracking-normal transition-colors line-clamp-2 ${
                               task.completed
                                 ? "line-through text-slate-500"
                                 : "text-slate-100 group-hover:text-emerald-400"
@@ -1082,17 +1073,17 @@ export default function TasksPage() {
                           <div className="flex items-center justify-between text-slate-400 text-xs pt-1 border-t border-slate-800/40">
                             <div className="flex items-center gap-1.5">
                               {isOverdue ? (
-                                <div className="flex items-center gap-1 text-rose-400 text-[11px] font-semibold">
-                                  <AlertTriangle className="h-3.5 w-3.5" />
+                                <div className="flex items-center gap-1 text-rose-400 text-[10px] font-semibold">
+                                  <AlertTriangle className="h-3 w-3" />
                                   <span>Overdue</span>
                                 </div>
                               ) : task.completed ? (
-                                <div className="flex items-center gap-1 text-emerald-400 text-[11px]">
-                                  <CheckCircle2 className="h-3.5 w-3.5" />
+                                <div className="flex items-center gap-1 text-emerald-400 text-[10px]">
+                                  <CheckCircle2 className="h-3 w-3" />
                                   <span>Done</span>
                                 </div>
                               ) : task.due_date ? (
-                                <div className="flex items-center gap-1 text-[11px]">
+                                <div className="flex items-center gap-1 text-[10px]">
                                   <Calendar className="h-3 w-3 text-slate-400" />
                                   <span>{task.due_date}</span>
                                 </div>
@@ -1103,7 +1094,7 @@ export default function TasksPage() {
 
                             <div className="flex items-center gap-1.5">
                               <div
-                                className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center text-[10px] font-bold"
+                                className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center text-[9px] font-bold"
                                 title={`Assignee: ${task.assignee || "Admin"}`}
                               >
                                 {(task.assignee || "A").slice(0, 2).toUpperCase()}
@@ -1126,7 +1117,7 @@ export default function TasksPage() {
                   {/* Add Task Quick Button */}
                   <button
                     onClick={() => handleOpenCreateDrawer(col.id)}
-                    className="mt-2 w-full py-2 flex items-center justify-center gap-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-[#171b26] text-xs font-semibold transition-colors"
+                    className="mt-2 w-full py-1.5 flex items-center justify-center gap-1 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-[#171b26] text-xs font-semibold transition-colors"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     <span>Add task</span>
@@ -1250,14 +1241,24 @@ export default function TasksPage() {
         </div>
       )}
 
-      {/* SLIDE-OVER DRAWER (Task Details & Editor Modal) */}
+      {/* Backdrop: Click outside to close drawer */}
+      {isDrawerOpen && (
+        <div
+          onClick={() => setIsDrawerOpen(false)}
+          className="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 transition-opacity duration-300"
+        />
+      )}
+
+      {/* SLIDE-OVER DRAWER (Completely hidden unless a task is selected or open) */}
       <aside
-        className={`fixed top-16 right-0 w-[460px] max-w-full bottom-0 bg-[#171b26] border-l border-slate-800/80 shadow-[-16px_0_40px_rgba(0,0,0,0.7)] z-50 flex flex-col transition-transform duration-300 ease-in-out ${
-          isDrawerOpen ? "translate-x-0" : "translate-x-full"
+        className={`fixed top-0 right-0 w-[460px] max-w-[95vw] h-full bottom-0 bg-[#171b26] border-l border-slate-800 shadow-[-20px_0_50px_rgba(0,0,0,0.85)] z-50 flex flex-col transition-all duration-300 ease-out ${
+          isDrawerOpen
+            ? "translate-x-0 opacity-100 visible pointer-events-auto"
+            : "translate-x-full opacity-0 invisible pointer-events-none"
         }`}
       >
         {/* Drawer Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 bg-[#0a0e18] border-b border-slate-800/80 shrink-0">
+        <div className="flex items-center justify-between px-5 py-4 bg-[#0a0e18] border-b border-slate-800/80 shrink-0">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="h-5 w-5 text-emerald-400" />
             <span className="text-xs font-bold uppercase tracking-wider text-emerald-400">
@@ -1560,14 +1561,6 @@ export default function TasksPage() {
           </div>
         </div>
       </aside>
-
-      {/* Backdrop for Slide-over Drawer on Mobile */}
-      {isDrawerOpen && (
-        <div
-          onClick={() => setIsDrawerOpen(false)}
-          className="fixed inset-0 bg-black/50 backdrop-blur-sm z-40 lg:hidden transition-opacity"
-        />
-      )}
 
       {/* Active Particles Celebration Overlay */}
       {activeParticles.map((p) => (
