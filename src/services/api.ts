@@ -568,3 +568,71 @@ export const academyApi = {
   },
 };
 
+// Calculations & Billing / Firebase Transactions API
+export interface CalculationRecord {
+  id: string;
+  label: string;
+  amount: number;
+  type: "credit" | "debit" | string;
+  sender: string;
+  timestamp?: string;
+  balance_before?: number;
+  balance_after?: number;
+  notes?: string;
+}
+
+export interface CalculationListResponse {
+  items: CalculationRecord[];
+  total: number;
+  account_balance: number;
+  total_credit: number;
+  total_debit: number;
+}
+
+export interface CalculationCreateInput {
+  label: string;
+  amount: number;
+  type: "credit" | "debit";
+  sender?: string;
+  timestamp?: string;
+  balance_before?: number;
+  balance_after?: number;
+  notes?: string;
+}
+
+export interface CalculationUpdateInput {
+  label?: string;
+  amount?: number;
+  type?: "credit" | "debit" | string;
+  sender?: string;
+  timestamp?: string;
+  balance_before?: number;
+  balance_after?: number;
+  notes?: string;
+}
+
+export const calculationsApi = {
+  getCalculations: async (params?: { type?: string; sender?: string }) => {
+    const res = await api.get<CalculationListResponse>("/calculations", { params });
+    return res.data;
+  },
+  getCalculation: async (id: string) => {
+    const res = await api.get<CalculationRecord>(`/calculations/${id}`);
+    return res.data;
+  },
+  createCalculation: async (data: CalculationCreateInput) => {
+    const res = await api.post<CalculationRecord>("/calculations", data);
+    return res.data;
+  },
+  patchCalculation: async (id: string, data: CalculationUpdateInput) => {
+    const res = await api.patch<CalculationRecord>(`/calculations/${id}`, data);
+    return res.data;
+  },
+  deleteCalculation: async (id: string) => {
+    const res = await api.delete(`/calculations/${id}`);
+    return res.data;
+  },
+};
+
+
+

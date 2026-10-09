@@ -20,12 +20,14 @@ import {
   Menu,
   X,
   CreditCard,
-  GraduationCap
+  GraduationCap,
+  Calculator
 } from "lucide-react";
 
 const menuItems = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, color: "text-emerald-400" },
   { href: "/academy", label: "AI Academy", icon: GraduationCap, color: "text-violet-400" },
+  { href: "/calculations", label: "Calculations", icon: Calculator, color: "text-blue-400" },
   { href: "/notes", label: "Notes", icon: BookOpen, color: "text-cyan-400" },
   { href: "/tasks", label: "Tasks", icon: CheckSquare, color: "text-amber-400" },
   { href: "/calendar", label: "Calendar", icon: Calendar, color: "text-indigo-400" },
