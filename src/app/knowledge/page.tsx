@@ -20,12 +20,15 @@ import {
   ArrowLeft,
   Loader2
 } from "lucide-react";
+import { toast, confirmAction, getErrorMessage, PageLoading, ErrorState } from "../../components/ui/feedback";
 
 export default function KnowledgeVaultPage() {
   const [collections, setCollections] = useState<string[]>([]);
   const [notes, setNotes] = useState<Note[]>([]);
   const [selectedNote, setSelectedNote] = useState<Note | null>(null);
   const [selectedCollection, setSelectedCollection] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   const [savingKnowledgeNote, setSavingKnowledgeNote] = useState(false);
   const [deletingKnowledgeNote, setDeletingKnowledgeNote] = useState(false);
@@ -65,19 +68,24 @@ export default function KnowledgeVaultPage() {
   }
 
   async function loadNotes() {
+    setLoading(true);
+    setError("");
     try {
       if (selectedCollection) {
         const data = await knowledgeApi.getByCollection(selectedCollection);
-        setNotes(data);
+        setNotes(data || []);
       } else {
         const data = await knowledgeApi.list();
-        setNotes(data);
-        if (data.length > 0 && !selectedNote) {
+        setNotes(data || []);
+        if (data && data.length > 0 && !selectedNote) {
           selectNote(data[0]);
         }
       }
     } catch (err) {
       console.error("Failed to load notes", err);
+      setError(getErrorMessage(err, "Failed to load knowledge notes."));
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -122,22 +130,26 @@ export default function KnowledgeVaultPage() {
       if (selectedNote?.id) {
         const updated = await knowledgeApi.update(selectedNote.id, noteData);
         setSelectedNote(updated);
+        toast.success("Knowledge note updated successfully");
       } else {
         const created = await knowledgeApi.create(noteData);
         setSelectedNote(created);
+        toast.success("Knowledge note created successfully");
       }
       setIsEditing(false);
       loadCollections();
       loadNotes();
     } catch (err) {
       console.error("Failed to save knowledge note", err);
+      toast.error(getErrorMessage(err, "Failed to save technical note"));
     } finally {
       setSavingKnowledgeNote(false);
     }
   }
 
   async function handleDelete(id: string) {
-    if (!confirm("Delete this technical note?")) return;
+    const confirmed = await confirmAction("Are you sure you want to delete this technical note?");
+    if (!confirmed) return;
     if (deletingKnowledgeNote) return;
 
     setDeletingKnowledgeNote(true);
@@ -146,8 +158,10 @@ export default function KnowledgeVaultPage() {
       setSelectedNote(null);
       loadNotes();
       loadCollections();
+      toast.success("Knowledge note deleted successfully");
     } catch (err) {
       console.error("Failed to delete note", err);
+      toast.error(getErrorMessage(err, "Failed to delete technical note"));
     } finally {
       setDeletingKnowledgeNote(false);
     }
@@ -175,8 +189,9 @@ export default function KnowledgeVaultPage() {
       setShowImportDialog(false);
       setImportFile(null);
       setImportTags("");
+      toast.success("Markdown file imported into Knowledge Vault!");
     } catch (err) {
-      alert("Failed to import markdown file.");
+      toast.error(getErrorMessage(err, "Failed to import markdown file"));
     } finally {
       setImportingKnowledgeMarkdown(false);
     }
@@ -185,6 +200,7 @@ export default function KnowledgeVaultPage() {
   const copyToClipboard = () => {
     navigator.clipboard.writeText(content);
     setCopied(true);
+    toast.success("Code copied to clipboard!");
     setTimeout(() => setCopied(false), 2000);
   };
 
@@ -197,6 +213,18 @@ export default function KnowledgeVaultPage() {
       note.tags?.some((t) => t.toLowerCase().includes(q))
     );
   });
+
+  if (loading) {
+    return <PageLoading message="Loading technical knowledge vault…" />;
+  }
+
+  if (error && notes.length === 0) {
+    return (
+      <div className="p-8 max-w-xl mx-auto">
+        <ErrorState message={error} onRetry={loadNotes} />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 animate-fade-in-up">

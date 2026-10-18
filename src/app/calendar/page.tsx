@@ -16,9 +16,19 @@ import {
   Check,
   Loader2
 } from "lucide-react";
+import { 
+  PageLoading, 
+  ErrorState, 
+  toast, 
+  getErrorMessage, 
+  confirmAction 
+} from "../../components/ui/feedback";
 
 export default function CalendarPage() {
   const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
   const [showAddModal, setShowAddModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
@@ -40,11 +50,18 @@ export default function CalendarPage() {
   }, []);
 
   async function loadEvents() {
+    setLoading(true);
+    setError(null);
     try {
       const data = await calendarApi.list();
       setEvents(data);
     } catch (err) {
       console.error("Failed to load events", err);
+      const msg = getErrorMessage(err, "Failed to load calendar events");
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -135,10 +152,12 @@ export default function CalendarPage() {
           });
           // Swap temp event for database-persisted event
           setEvents((prev) => prev.map((ev) => (ev.id === tempId ? created : ev)));
+          toast.success(`Marked ${dateStr} as completed! ✨`);
         } catch (err) {
           console.error("Failed to create completed event", err);
           // Rollback optimistic update
           setEvents((prev) => prev.filter((ev) => ev.id !== tempId));
+          toast.error(getErrorMessage(err, "Failed to save day completion"));
         }
       } else {
         const existing = getCompletedEventForDate(date);
@@ -149,10 +168,12 @@ export default function CalendarPage() {
           
           try {
             await calendarApi.delete(originalId);
+            toast.info(`Unmarked completion for ${dateStr}`);
           } catch (err) {
             console.error("Failed to delete completed event", err);
             // Rollback optimistic update
             setEvents((prev) => [...prev, existing]);
+            toast.error(getErrorMessage(err, "Failed to remove day completion"));
           }
         }
       }
@@ -189,16 +210,18 @@ export default function CalendarPage() {
     setCreatingEvent(true);
     try {
       const created = await calendarApi.create({
-        title,
-        description: description || undefined,
+        title: title.trim(),
+        description: description.trim() || undefined,
         start_datetime: startDate || undefined,
         end_datetime: endDate || undefined,
         all_day: allDay,
       });
       setEvents((prev) => [...prev, created]);
+      toast.success("Event created successfully");
       closeAddModal();
     } catch (err) {
       console.error("Failed to create event", err);
+      toast.error(getErrorMessage(err, "Failed to create event"));
     } finally {
       setCreatingEvent(false);
     }
@@ -211,16 +234,18 @@ export default function CalendarPage() {
     setUpdatingEvent(true);
     try {
       const updated = await calendarApi.update(selectedEvent.id, {
-        title,
-        description: description || undefined,
+        title: title.trim(),
+        description: description.trim() || undefined,
         start_datetime: startDate || undefined,
         end_datetime: endDate || undefined,
         all_day: allDay,
       });
       setEvents((prev) => prev.map((ev) => (ev.id === selectedEvent.id ? updated : ev)));
+      toast.success("Event updated successfully");
       closeEditModal();
     } catch (err) {
       console.error("Failed to update event", err);
+      toast.error(getErrorMessage(err, "Failed to update event"));
     } finally {
       setUpdatingEvent(false);
     }
@@ -228,15 +253,23 @@ export default function CalendarPage() {
 
   async function handleDeleteEvent() {
     if (!selectedEvent) return;
-    if (!confirm("Are you sure you want to delete this event?")) return;
+    const ok = await confirmAction({
+      title: "Delete Event",
+      message: `Are you sure you want to delete "${selectedEvent.title}"? This cannot be undone.`,
+      confirmLabel: "Delete Event",
+      variant: "danger",
+    });
+    if (!ok) return;
 
     setDeletingEvent(true);
     try {
       await calendarApi.delete(selectedEvent.id);
       setEvents((prev) => prev.filter((ev) => ev.id !== selectedEvent.id));
+      toast.success("Event deleted");
       closeEditModal();
     } catch (err) {
       console.error("Failed to delete event", err);
+      toast.error(getErrorMessage(err, "Failed to delete event"));
     } finally {
       setDeletingEvent(false);
     }
@@ -291,6 +324,20 @@ export default function CalendarPage() {
     setAllDay(false);
   }
 
+  if (loading) {
+    return <PageLoading message="Loading calendar events..." />;
+  }
+
+  if (error) {
+    return (
+      <ErrorState 
+        title="Could not load calendar" 
+        message={error} 
+        onRetry={loadEvents} 
+      />
+    );
+  }
+
   return (
     <div className="space-y-6 animate-fade-in-up">
       {/* Header */}
@@ -322,7 +369,7 @@ export default function CalendarPage() {
             setEndDate(`${todayStr}T11:00:00`);
             setShowAddModal(true);
           }}
-          className="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl text-xs uppercase tracking-wider transition-all flex items-center gap-1.5 shadow-lg shadow-emerald-500/10 active:scale-[0.98] w-fit"
+          className="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl text-xs uppercase tracking-wider transition-all flex items-center gap-1.5 shadow-lg shadow-emerald-500/10 active:scale-[0.98] w-fit cursor-pointer"
         >
           <Plus className="h-4.5 w-4.5" />
           <span>New Event</span>
@@ -459,14 +506,14 @@ export default function CalendarPage() {
                 <button
                   type="button"
                   onClick={closeAddModal}
-                  className="px-4 py-2 bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200 rounded-xl transition-all"
+                  className="px-4 py-2 bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200 rounded-xl transition-all cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={creatingEvent}
-                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl transition-all active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl transition-all active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
                 >
                   {creatingEvent ? (
                     <span className="inline-flex items-center gap-2">
@@ -551,7 +598,7 @@ export default function CalendarPage() {
                   type="button"
                   onClick={handleDeleteEvent}
                   disabled={deletingEvent}
-                  className="px-4 py-2 bg-slate-900 border border-rose-950/20 text-rose-400 hover:bg-rose-950/15 rounded-xl transition-all flex items-center gap-1.5 font-bold uppercase tracking-wider disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="px-4 py-2 bg-slate-900 border border-rose-950/20 text-rose-400 hover:bg-rose-950/15 rounded-xl transition-all flex items-center gap-1.5 font-bold uppercase tracking-wider disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
                 >
                   {deletingEvent ? (
                     <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />
@@ -564,14 +611,14 @@ export default function CalendarPage() {
                   <button
                     type="button"
                     onClick={closeEditModal}
-                    className="px-4 py-2 bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200 rounded-xl transition-all"
+                    className="px-4 py-2 bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200 rounded-xl transition-all cursor-pointer"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={updatingEvent}
-                    className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl transition-all active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
+                    className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl transition-all active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
                   >
                     {updatingEvent ? (
                       <span className="inline-flex items-center gap-2">

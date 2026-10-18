@@ -34,6 +34,7 @@ import {
   ArrowRight,
   Archive
 } from "lucide-react";
+import { toast, confirmAction, getErrorMessage, PageLoading, ErrorState, EmptyState } from "../../components/ui/feedback";
 
 type ColumnStatus = "backlog" | "todo" | "in_progress" | "review" | "done";
 
@@ -286,6 +287,8 @@ const INITIAL_DEMO_TASKS: Task[] = [
 export default function TasksPage() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [savingDrawer, setSavingDrawer] = useState(false);
   const [viewMode, setViewMode] = useState<"board" | "list">("board");
   const [activeScope, setActiveScope] = useState<"all" | "my">("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -342,6 +345,7 @@ export default function TasksPage() {
 
   async function loadTasks() {
     setLoading(true);
+    setError("");
     try {
       const data = await tasksApi.list();
       if (data && data.length > 0) {
@@ -364,11 +368,14 @@ export default function TasksPage() {
           };
         });
         setTasks(mapped);
+      } else if (Array.isArray(data)) {
+        setTasks([]);
       } else {
         setTasks(INITIAL_DEMO_TASKS);
       }
-    } catch (err) {
-      console.warn("Using local task dataset", err);
+    } catch (err: any) {
+      console.warn("Failed to load tasks from server", err);
+      setError(getErrorMessage(err, "Failed to load tasks from the server."));
       setTasks(INITIAL_DEMO_TASKS);
     } finally {
       setLoading(false);
@@ -461,82 +468,88 @@ export default function TasksPage() {
 
   // Save drawer changes (Update or Create)
   const handleSaveDrawer = async () => {
-    if (!drawerTitle.trim()) return;
+    if (!drawerTitle.trim() || savingDrawer) return;
+
+    setSavingDrawer(true);
+    const formattedSubtasks = drawerSubtasks
+      .filter((st) => st.title.trim())
+      .map((st) => ({
+        id: st.id && !st.id.startsWith("st-") ? st.id : undefined,
+        title: st.title.trim(),
+        completed: Boolean(st.completed),
+      }));
 
     if (isCreatingNew) {
-      const newTask: Task = {
-        id: `task-${Date.now().toString().slice(-4)}`,
-        title: drawerTitle.trim(),
-        description: drawerDesc.trim(),
-        status: drawerStatus,
-        completed: drawerStatus === "done",
-        priority: drawerPriority,
-        category: drawerCategory,
-        assignee: drawerAssignee,
-        due_date: drawerDueDate || undefined,
-        created_at: new Date().toISOString(),
-        subtasks: drawerSubtasks,
-        activity: [
-          {
-            id: `act-${Date.now()}`,
-            user: "admin",
-            action: `created task in ${drawerStatus.toUpperCase()}`,
-            timestamp: "Just now"
-          },
-          ...drawerActivity
-        ],
-        logs: []
-      };
-
-      setTasks((prev) => [newTask, ...prev]);
       try {
-        await tasksApi.create({
-          title: newTask.title,
-          description: newTask.description,
-          due_date: newTask.due_date,
-          priority: newTask.priority,
-          status: newTask.status,
-          completed: newTask.completed
-        });
-      } catch (e) {
-        // Handled
-      }
-      setIsDrawerOpen(false);
-    } else if (selectedTaskId) {
-      const isCompleted = drawerStatus === "done";
-      setTasks((prev) =>
-        prev.map((t) =>
-          t.id === selectedTaskId
-            ? {
-                ...t,
-                title: drawerTitle.trim(),
-                description: drawerDesc.trim(),
-                status: drawerStatus,
-                completed: isCompleted,
-                priority: drawerPriority,
-                category: drawerCategory,
-                assignee: drawerAssignee,
-                due_date: drawerDueDate || undefined,
-                subtasks: drawerSubtasks,
-                activity: drawerActivity
-              }
-            : t
-        )
-      );
-
-      try {
-        await tasksApi.update(selectedTaskId, {
+        const created = await tasksApi.create({
           title: drawerTitle.trim(),
           description: drawerDesc.trim(),
           due_date: drawerDueDate || undefined,
           priority: drawerPriority,
+          category: drawerCategory,
+          assignee: drawerAssignee,
           status: drawerStatus,
-          completed: isCompleted
+          completed: drawerStatus === "done",
+          subtasks: formattedSubtasks,
         });
+
+        const createdMapped: Task = {
+          ...created,
+          status: (created.status as ColumnStatus) || drawerStatus,
+          subtasks: created.subtasks || [],
+          activity: [
+            {
+              id: `act-${Date.now()}`,
+              user: "admin",
+              action: `created task in ${drawerStatus.toUpperCase()}`,
+              timestamp: "Just now",
+            },
+          ],
+        };
+
+        setTasks((prev) => [createdMapped, ...prev]);
+        toast.success("Task created with subtasks!");
+        setIsDrawerOpen(false);
       } catch (e) {
-        // Handled
+        toast.error(getErrorMessage(e, "Failed to create task on the server"));
+      } finally {
+        setSavingDrawer(false);
       }
-      setIsDrawerOpen(false);
+    } else if (selectedTaskId) {
+      const isCompleted = drawerStatus === "done";
+      try {
+        const updated = await tasksApi.update(selectedTaskId, {
+          title: drawerTitle.trim(),
+          description: drawerDesc.trim(),
+          due_date: drawerDueDate || undefined,
+          priority: drawerPriority,
+          category: drawerCategory,
+          assignee: drawerAssignee,
+          status: drawerStatus,
+          completed: isCompleted,
+          subtasks: formattedSubtasks,
+        });
+
+        setTasks((prev) =>
+          prev.map((t) =>
+            t.id === selectedTaskId
+              ? {
+                  ...t,
+                  ...updated,
+                  status: (updated.status as ColumnStatus) || drawerStatus,
+                  completed: isCompleted,
+                  subtasks: updated.subtasks || drawerSubtasks,
+                }
+              : t
+          )
+        );
+        toast.success("Task & subtasks updated!");
+        setIsDrawerOpen(false);
+      } catch (e) {
+        toast.error(getErrorMessage(e, "Failed to update task on the server"));
+      } finally {
+        setSavingDrawer(false);
+      }
     }
   };
 
@@ -547,6 +560,7 @@ export default function TasksPage() {
       triggerCelebration(e);
     }
 
+    const prevTasks = [...tasks];
     setTasks((prev) =>
       prev.map((t) => {
         if (t.id === taskId) {
@@ -576,29 +590,40 @@ export default function TasksPage() {
       } else {
         await tasksApi.update(taskId, { status: nextStatus, completed: false });
       }
+      toast.success(isCompleted ? "Task completed! 🎉" : `Task moved to ${nextStatus.replace("_", " ")}`);
     } catch (e) {
-      // Handled
+      setTasks(prevTasks);
+      toast.error(getErrorMessage(e, "Failed to update task status"));
     }
   };
 
   // Delete Task
   const handleDeleteTask = async (taskId: string) => {
-    if (!confirm("Are you sure you want to delete this task?")) return;
+    const confirmed = await confirmAction("Are you sure you want to delete this task and all its subtasks?");
+    if (!confirmed) return;
+
+    const prevTasks = [...tasks];
     setTasks((prev) => prev.filter((t) => t.id !== taskId));
     if (selectedTaskId === taskId) {
       setIsDrawerOpen(false);
     }
     try {
       await tasksApi.delete(taskId);
+      toast.success("Task deleted successfully");
     } catch (e) {
-      // Handled
+      setTasks(prevTasks);
+      toast.error(getErrorMessage(e, "Failed to delete task"));
     }
   };
 
   // Toggle Subtask Checklist item
-  const handleToggleSubtask = (subtaskId: string) => {
+  const handleToggleSubtask = async (subtaskId?: string) => {
+    if (!subtaskId) return;
+    const stToToggle = drawerSubtasks.find((st) => st.id === subtaskId);
+    if (!stToToggle) return;
+    const nextCompleted = !stToToggle.completed;
     const updated = drawerSubtasks.map((st) =>
-      st.id === subtaskId ? { ...st, completed: !st.completed } : st
+      st.id === subtaskId ? { ...st, completed: nextCompleted } : st
     );
     setDrawerSubtasks(updated);
 
@@ -606,6 +631,26 @@ export default function TasksPage() {
       setTasks((prev) =>
         prev.map((t) => (t.id === selectedTaskId ? { ...t, subtasks: updated } : t))
       );
+
+      // Auto-save subtask state to backend if task is existing
+      if (!selectedTaskId.startsWith("task-")) {
+        try {
+          if (!subtaskId.startsWith("st-")) {
+            await tasksApi.updateSubtask(selectedTaskId, subtaskId, { completed: nextCompleted });
+          } else {
+            await tasksApi.update(selectedTaskId, {
+              subtasks: updated.map((s) => ({
+                id: s.id && !s.id.startsWith("st-") ? s.id : undefined,
+                title: s.title,
+                completed: s.completed,
+              })),
+            });
+          }
+          toast.success(nextCompleted ? "Subtask completed" : "Subtask unchecked");
+        } catch (e) {
+          toast.error(getErrorMessage(e, "Failed to sync subtask status"));
+        }
+      }
     }
   };
 
@@ -629,7 +674,8 @@ export default function TasksPage() {
   };
 
   // Remove Subtask
-  const handleRemoveSubtask = (subtaskId: string) => {
+  const handleRemoveSubtask = (subtaskId?: string) => {
+    if (!subtaskId) return;
     const updated = drawerSubtasks.filter((st) => st.id !== subtaskId);
     setDrawerSubtasks(updated);
     if (selectedTaskId) {
@@ -729,6 +775,18 @@ export default function TasksPage() {
     const pct = Math.round((completed / total) * 100);
     return { completed, total, pct };
   };
+
+  if (loading) {
+    return <PageLoading message="Loading task workspace…" />;
+  }
+
+  if (error && tasks.length === 0) {
+    return (
+      <div className="p-8 max-w-xl mx-auto">
+        <ErrorState message={error} onRetry={loadTasks} />
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col w-full relative select-none pb-4">
@@ -1577,10 +1635,11 @@ export default function TasksPage() {
 
                   <button
                     onClick={handleSaveDrawer}
-                    className="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold text-xs hover:brightness-110 transition-all flex items-center gap-1.5 shadow-[0_0_16px_rgba(16,185,129,0.3)] cursor-pointer"
+                    disabled={savingDrawer || !drawerTitle.trim()}
+                    className="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold text-xs hover:brightness-110 transition-all flex items-center gap-1.5 shadow-[0_0_16px_rgba(16,185,129,0.3)] cursor-pointer disabled:opacity-50"
                   >
-                    <Check className="h-4 w-4 stroke-[3]" />
-                    <span>{isCreatingNew ? "Create Task" : "Save Changes"}</span>
+                    {savingDrawer ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4 stroke-[3]" />}
+                    <span>{savingDrawer ? "Saving…" : isCreatingNew ? "Create Task" : "Save Changes"}</span>
                   </button>
                 </div>
               </div>

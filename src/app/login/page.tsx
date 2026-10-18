@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { authApi } from "../../services/api";
 import { useAuthStore } from "../../stores/auth";
 import { Lock, ShieldCheck, AlertCircle, User } from "lucide-react";
+import { toast } from "../../components/ui/feedback";
 
 export default function LoginPage() {
   const [name, setName] = useState("");
@@ -32,30 +33,31 @@ export default function LoginPage() {
     try {
       const data = await authApi.login(name, password);
       setAuth(data.access_token, data.role, data.name);
+      toast.success(`Welcome back, ${data.name || name}!`);
       if (data.role === "user") {
         router.push("/expenses");
       } else {
         router.push("/dashboard");
       }
     } catch (err: any) {
+      let errMsg = "An unexpected error occurred. Please try again.";
       if (err.response) {
-        // The server responded with an error status code
         const status = err.response.status;
         const detail = err.response.data?.detail;
         if (status === 401) {
-          setError(detail || "Invalid username or password.");
+          errMsg = detail || "Invalid username or password.";
         } else if (status === 500) {
-          setError(detail || "Internal Server Error. The server encountered an issue.");
+          errMsg = detail || "Internal Server Error. The server encountered an issue.";
         } else {
-          setError(detail || `Server error (${status}). Please try again.`);
+          errMsg = detail || `Server error (${status}). Please try again.`;
         }
       } else if (err.request) {
-        // The request was made but no response was received (network timeout, CORS block, or server down)
-        setError("Network error. Could not connect to the backend server. Please verify the backend is running and accessible.");
-      } else {
-        // Error setting up the request
-        setError(err.message || "An unexpected error occurred. Please try again.");
+        errMsg = "Network error. Could not connect to the backend server. Please verify the backend is running and accessible.";
+      } else if (err.message) {
+        errMsg = err.message;
       }
+      setError(errMsg);
+      toast.error(errMsg);
     } finally {
       setLoading(false);
     }

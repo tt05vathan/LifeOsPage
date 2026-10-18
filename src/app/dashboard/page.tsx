@@ -7,8 +7,6 @@ import {
   CheckSquare,
   Calendar,
   Flame,
-  Target,
-  Terminal,
   BookMarked,
   ArrowRight,
   TrendingUp,
@@ -16,48 +14,48 @@ import {
   Sparkles,
   GraduationCap
 } from "lucide-react";
+import { PageLoading, ErrorState, toast, getErrorMessage } from "../../components/ui/feedback";
 
 export default function DashboardPage() {
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [academySummary, setAcademySummary] = useState<AcademySummary | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    async function loadSummary() {
-      try {
-        const data = await dashboardApi.getSummary();
-        setSummary(data);
-        
-        // Fetch academy data
-        const academyData = await academyApi.getSummary();
-        setAcademySummary(academyData);
-      } catch (err) {
-        setError("Failed to load dashboard metrics.");
-      } finally {
-        setLoading(false);
-      }
-    }
     loadSummary();
   }, []);
 
+  async function loadSummary() {
+    setLoading(true);
+    setError(null);
+    try {
+      const [data, academyData] = await Promise.all([
+        dashboardApi.getSummary(),
+        academyApi.getSummary().catch(() => null)
+      ]);
+      setSummary(data);
+      setAcademySummary(academyData);
+    } catch (err) {
+      const msg = getErrorMessage(err, "Failed to load dashboard metrics.");
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setLoading(false);
+    }
+  }
+
   if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <div className="relative">
-          <div className="animate-spin rounded-full h-8 w-8 border-2 border-slate-800 border-t-emerald-400"></div>
-          <div className="absolute inset-0 m-auto h-1.5 w-1.5 rounded-full bg-emerald-400 animate-ping"></div>
-        </div>
-      </div>
-    );
+    return <PageLoading message="Loading workspace control panel..." />;
   }
 
   if (error || !summary) {
     return (
-      <div className="bg-rose-950/10 border border-rose-900/30 text-rose-450 p-4 rounded-xl text-sm font-semibold max-w-xl mx-auto flex items-center gap-2">
-        <span className="h-2 w-2 rounded-full bg-rose-500 animate-ping"></span>
-        <span>{error || "No summary data available."}</span>
-      </div>
+      <ErrorState 
+        title="Could not load dashboard" 
+        message={error || "No summary data available."} 
+        onRetry={loadSummary} 
+      />
     );
   }
 
@@ -111,7 +109,7 @@ export default function DashboardPage() {
               <TrendingUp className="h-3.5 w-3.5" />
               <span>{summary.completed_today} completed today</span>
             </span>
-            <Link href="/tasks" className="text-slate-400 hover:text-slate-250 flex items-center gap-1 font-semibold transition-colors">
+            <Link href="/tasks" className="text-slate-400 hover:text-slate-200 flex items-center gap-1 font-semibold transition-colors cursor-pointer">
               <span>Go to Tasks</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
@@ -136,7 +134,7 @@ export default function DashboardPage() {
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
               <span>Streak is active</span>
             </span>
-            <Link href="/habits" className="text-slate-400 hover:text-slate-250 flex items-center gap-1 font-semibold transition-colors">
+            <Link href="/habits" className="text-slate-400 hover:text-slate-200 flex items-center gap-1 font-semibold transition-colors cursor-pointer">
               <span>Log Habits</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
@@ -157,7 +155,7 @@ export default function DashboardPage() {
           </div>
           <div className="mt-6 flex justify-between items-center text-xs border-t border-slate-800/40 pt-4">
             <span className="text-slate-500 font-medium">Calendar reviews active</span>
-            <Link href="/calendar" className="text-slate-400 hover:text-slate-250 flex items-center gap-1 font-semibold transition-colors">
+            <Link href="/calendar" className="text-slate-400 hover:text-slate-200 flex items-center gap-1 font-semibold transition-colors cursor-pointer">
               <span>View Calendar</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
@@ -179,7 +177,7 @@ export default function DashboardPage() {
           </div>
           <div className="mt-6 flex justify-between items-center text-xs border-t border-slate-800/40 pt-4">
             <span className="text-slate-500 font-medium">Log mental health & learnings</span>
-            <Link href="/journal" className="text-slate-400 hover:text-slate-250 flex items-center gap-1 font-semibold transition-colors">
+            <Link href="/journal" className="text-slate-400 hover:text-slate-200 flex items-center gap-1 font-semibold transition-colors cursor-pointer">
               <span>Write Reflection</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
@@ -239,7 +237,7 @@ export default function DashboardPage() {
               <span className="text-slate-500 font-medium">Daily interactive learning path</span>
               <Link 
                 href={academySummary?.lesson_id ? `/academy/lesson?id=${academySummary.lesson_id}` : "/academy"} 
-                className="px-4 py-2 bg-gradient-to-r from-violet-500 to-fuchsia-500 hover:from-violet-400 hover:to-fuchsia-400 text-slate-950 font-bold rounded-xl text-[10px] uppercase tracking-wider transition-all flex items-center gap-1 hover:scale-[1.02]"
+                className="px-4 py-2 bg-gradient-to-r from-violet-500 to-fuchsia-500 hover:from-violet-400 hover:to-fuchsia-400 text-slate-950 font-bold rounded-xl text-[10px] uppercase tracking-wider transition-all flex items-center gap-1 hover:scale-[1.02] cursor-pointer"
               >
                 <span>{academySummary?.has_active_lesson ? "Continue Learning" : "Start Learning"}</span>
                 <ArrowRight className="h-3.5 w-3.5" />

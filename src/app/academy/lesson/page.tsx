@@ -24,6 +24,7 @@ import {
   Minimize2,
   X
 } from "lucide-react";
+import { PageLoading, toast, getErrorMessage } from "../../../components/ui/feedback";
 
 function highlightCode(codeText: string, language: string) {
   let escaped = codeText
@@ -401,6 +402,7 @@ export default function LessonPage() {
     if (!lesson) return;
     setRegLoading(true);
     setError("");
+    toast.info("Regenerating lesson content with Gemini AI...");
     try {
       const updated = await academyApi.regenerateLesson(lesson.id);
       setLesson(updated);
@@ -409,8 +411,11 @@ export default function LessonPage() {
       setSelectedAnswers({});
       setQuizSubmitted(false);
       setScore(null);
+      toast.success("Lesson regenerated successfully");
     } catch (err) {
-      setError("Failed to regenerate lesson. Please check your GEMINI_API_KEY.");
+      const msg = getErrorMessage(err, "Failed to regenerate lesson. Please check your GEMINI_API_KEY.");
+      setError(msg);
+      toast.error(msg);
     } finally {
       setRegLoading(false);
     }
@@ -426,9 +431,12 @@ export default function LessonPage() {
     try {
       const finalScore = score !== null ? score : 0;
       await academyApi.completeLesson(lesson.id, finalScore, secondsSpent);
+      toast.success("Lesson completed! Excellent work! 🎉");
       router.push("/academy");
     } catch (err) {
-      setError("Failed to mark lesson as completed.");
+      const msg = getErrorMessage(err, "Failed to mark lesson as completed.");
+      setError(msg);
+      toast.error(msg);
     } finally {
       setCompleteLoading(false);
     }
@@ -442,9 +450,12 @@ export default function LessonPage() {
     try {
       await academyApi.saveNotes(lesson.id, notes);
       setNotesSaved(true);
+      toast.success("Notes saved to your knowledge vault");
       setTimeout(() => setNotesSaved(false), 3000);
     } catch (err) {
-      setError("Failed to save your notes to the Knowledge Vault.");
+      const msg = getErrorMessage(err, "Failed to save your notes to the Knowledge Vault.");
+      setError(msg);
+      toast.error(msg);
     } finally {
       setSaveLoading(false);
     }
@@ -452,6 +463,7 @@ export default function LessonPage() {
 
   const copyCodeToClipboard = (text: string) => {
     navigator.clipboard.writeText(text);
+    toast.info("Code snippet copied to clipboard");
   };
 
   const renderCodeBlock = {
@@ -502,14 +514,7 @@ export default function LessonPage() {
   };
 
   if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <div className="relative">
-          <div className="animate-spin rounded-full h-8 w-8 border-2 border-slate-800 border-t-violet-400"></div>
-          <div className="absolute inset-0 m-auto h-1.5 w-1.5 rounded-full bg-violet-400 animate-ping"></div>
-        </div>
-      </div>
-    );
+    return <PageLoading message="Loading interactive lesson material..." />;
   }
 
   if (!lesson) {

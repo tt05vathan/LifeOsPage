@@ -11,17 +11,15 @@ import {
   History, 
   Clock, 
   Sparkles, 
-  Award, 
-  BookMarked,
-  ArrowRight,
-  TrendingUp
+  ArrowRight
 } from "lucide-react";
+import { PageLoading, ErrorState, toast, getErrorMessage } from "../../components/ui/feedback";
 
 export default function AcademyPage() {
   const [summary, setSummary] = useState<AcademySummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [genLoading, setGenLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<string | null>(null);
   const router = useRouter();
 
   useEffect(() => {
@@ -29,50 +27,63 @@ export default function AcademyPage() {
   }, []);
 
   async function loadAcademyData() {
+    setLoading(true);
+    setError(null);
     try {
       const data = await academyApi.getSummary();
       setSummary(data);
     } catch (err) {
-      setError("Failed to load academy progress summary.");
+      const msg = getErrorMessage(err, "Failed to load academy progress summary.");
+      setError(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
   }
 
   async function handleGenerateLesson() {
-    setError("");
+    setError(null);
     setGenLoading(true);
+    toast.info("Generating customized lesson with Gemini AI...");
     try {
       const lesson = await academyApi.getTodayLesson();
-      // Redirect to lesson viewer
+      toast.success("Lesson ready!");
       router.push(`/academy/lesson?id=${lesson.id}`);
     } catch (err) {
-      setError("Failed to generate today's AI lesson. Please check your Gemini API key.");
+      const msg = getErrorMessage(err, "Failed to generate today's AI lesson. Please check your Gemini API key.");
+      setError(msg);
+      toast.error(msg);
       setGenLoading(false);
     }
   }
 
   async function handleGenerateNextSession() {
-    setError("");
+    setError(null);
     setGenLoading(true);
+    toast.info("Generating next session...");
     try {
       const lesson = await academyApi.generateNextSession();
+      toast.success("Session generated!");
       router.push(`/academy/lesson?id=${lesson.id}`);
     } catch (err: any) {
-      const errMsg = err.response?.data?.detail || "Failed to generate next session. Please check your Gemini API key.";
+      const errMsg = err.response?.data?.detail || getErrorMessage(err, "Failed to generate next session.");
       setError(errMsg);
+      toast.error(errMsg);
       setGenLoading(false);
     }
   }
 
   if (loading) {
+    return <PageLoading message="Loading AI Learning Academy roadmap..." />;
+  }
+
+  if (error && !summary) {
     return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <div className="relative">
-          <div className="animate-spin rounded-full h-8 w-8 border-2 border-slate-800 border-t-violet-400"></div>
-          <div className="absolute inset-0 m-auto h-1.5 w-1.5 rounded-full bg-violet-400 animate-ping"></div>
-        </div>
-      </div>
+      <ErrorState 
+        title="Could not load academy" 
+        message={error} 
+        onRetry={loadAcademyData} 
+      />
     );
   }
 
@@ -142,7 +153,7 @@ export default function AcademyPage() {
               {summary.has_active_lesson ? (
                 <Link
                   href={`/academy/lesson?id=${summary.lesson_id}`}
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-gradient-to-r from-violet-500 via-indigo-500 to-fuchsia-500 hover:from-violet-450 hover:to-fuchsia-450 text-slate-950 font-extrabold rounded-2xl text-xs uppercase tracking-widest shadow-xl shadow-violet-500/15 hover:shadow-violet-550/25 transition-all hover:scale-[1.02] active:scale-[0.98]"
+                  className="inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-gradient-to-r from-violet-500 via-indigo-500 to-fuchsia-500 hover:from-violet-450 hover:to-fuchsia-450 text-slate-950 font-extrabold rounded-2xl text-xs uppercase tracking-widest shadow-xl shadow-violet-500/15 hover:shadow-violet-550/25 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
                 >
                   <span>Continue Active Lesson</span>
                   <ArrowRight className="h-4.5 w-4.5" />
@@ -155,7 +166,7 @@ export default function AcademyPage() {
               ) : (
                 <button
                   onClick={handleGenerateLesson}
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-gradient-to-r from-violet-500 to-fuchsia-500 hover:from-violet-450 hover:to-fuchsia-450 text-slate-950 font-extrabold rounded-2xl text-xs uppercase tracking-widest shadow-xl shadow-violet-500/15 hover:shadow-violet-550/25 transition-all hover:scale-[1.02] active:scale-[0.98]"
+                  className="inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-gradient-to-r from-violet-500 to-fuchsia-500 hover:from-violet-450 hover:to-fuchsia-450 text-slate-950 font-extrabold rounded-2xl text-xs uppercase tracking-widest shadow-xl shadow-violet-500/15 hover:shadow-violet-550/25 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
                 >
                   <span>Generate & Start Lesson</span>
                   <ArrowRight className="h-4.5 w-4.5" />
@@ -183,7 +194,7 @@ export default function AcademyPage() {
           </div>
           <div className="mt-6 border-t border-slate-800/40 pt-4 flex justify-between items-center text-xs">
             <span className="text-slate-500 font-semibold">12 Core Developer Phases</span>
-            <Link href="/academy/roadmap" className="text-violet-400 hover:text-violet-300 font-bold flex items-center gap-1">
+            <Link href="/academy/roadmap" className="text-violet-400 hover:text-violet-300 font-bold flex items-center gap-1 cursor-pointer">
               <span>View Roadmap</span>
               <ArrowRight className="h-3 w-3" />
             </Link>
@@ -205,7 +216,7 @@ export default function AcademyPage() {
           </div>
           <div className="mt-6 border-t border-slate-800/40 pt-4 flex justify-between items-center text-xs">
             <span className="text-slate-500 font-semibold">Personal Technical Textbook</span>
-            <Link href="/academy/concepts" className="text-cyan-400 hover:text-cyan-300 font-bold flex items-center gap-1">
+            <Link href="/academy/concepts" className="text-cyan-400 hover:text-cyan-300 font-bold flex items-center gap-1 cursor-pointer">
               <span>Explore Concepts</span>
               <ArrowRight className="h-3 w-3" />
             </Link>
@@ -227,7 +238,7 @@ export default function AcademyPage() {
           </div>
           <div className="mt-6 border-t border-slate-800/40 pt-4 flex justify-between items-center text-xs">
             <span className="text-slate-500 font-semibold">Track notes, dates & quiz scores</span>
-            <Link href="/academy/roadmap" className="text-fuchsia-400 hover:text-fuchsia-300 font-bold flex items-center gap-1">
+            <Link href="/academy/roadmap" className="text-fuchsia-400 hover:text-fuchsia-300 font-bold flex items-center gap-1 cursor-pointer">
               <span>Review Logs</span>
               <ArrowRight className="h-3 w-3" />
             </Link>

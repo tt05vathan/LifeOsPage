@@ -35,6 +35,12 @@ import {
   FileText,
   Layers
 } from "lucide-react";
+import { 
+  toast, 
+  confirmAction, 
+  getErrorMessage, 
+  LoadingState 
+} from "../../components/ui/feedback";
 
 const CATEGORIES = ["All", "Logins", "Financial", "Work", "Servers & API", "Personal", "Other"] as const;
 type CategoryType = typeof CATEGORIES[number];
@@ -217,6 +223,7 @@ export default function SecretVaultPage() {
       }
     } catch (err) {
       console.error("Failed to load credentials from vault", err);
+      toast.error(getErrorMessage(err, "Failed to load credentials from vault"));
     } finally {
       setLoadingCredentials(false);
     }
@@ -229,7 +236,9 @@ export default function SecretVaultPage() {
 
     const token = useAuthStore.getState().token;
     if (!token) {
-      setPasswordError("Session expired. Please log in again.");
+      const msg = "Session expired. Please log in again.";
+      setPasswordError(msg);
+      toast.error(msg);
       return;
     }
 
@@ -237,23 +246,27 @@ export default function SecretVaultPage() {
     try {
       await authApi.verifyVault(password);
       setIsUnlocked(true);
+      toast.success("Password vault unlocked");
       await loadSecretNotes();
     } catch (err: any) {
+      let errMsg = "An unexpected error occurred. Please try again.";
       if (err.response) {
         const status = err.response.status;
         const detail = err.response.data?.detail;
         if (status === 401) {
-          setPasswordError(detail || "Incorrect master passcode. Access denied.");
+          errMsg = detail || "Incorrect master passcode. Access denied.";
         } else if (status === 500) {
-          setPasswordError(detail || "Internal Server Error. The server encountered an issue.");
+          errMsg = detail || "Internal Server Error. The server encountered an issue.";
         } else {
-          setPasswordError(detail || `Server error (${status}). Please try again.`);
+          errMsg = detail || `Server error (${status}). Please try again.`;
         }
       } else if (err.request) {
-        setPasswordError("Network error. Could not connect to the backend server.");
-      } else {
-        setPasswordError(err.message || "An unexpected error occurred. Please try again.");
+        errMsg = "Network error. Could not connect to the backend server.";
+      } else if (err.message) {
+        errMsg = err.message;
       }
+      setPasswordError(errMsg);
+      toast.error(errMsg);
       setPassword("");
     } finally {
       setUnlocking(false);
@@ -294,6 +307,7 @@ export default function SecretVaultPage() {
         };
         setCredentials((prev) => prev.map((n) => (n.id === selectedId ? updatedItem : n)));
         setIsFormDirty(false);
+        toast.success("Credential updated");
       } else {
         const created = await secretNotesApi.create({
           title: title.trim(),
@@ -314,9 +328,11 @@ export default function SecretVaultPage() {
         setSelectedId(created.id);
         setIsCreatingNew(false);
         setIsFormDirty(false);
+        toast.success("Credential encrypted and saved to vault");
       }
     } catch (err) {
       console.error("Failed to save password credential", err);
+      toast.error(getErrorMessage(err, "Failed to save credential"));
     } finally {
       setSavingSecretNote(false);
     }
@@ -324,8 +340,15 @@ export default function SecretVaultPage() {
 
   // Delete Credential
   async function handleDelete(id: string) {
-    if (!confirm("Are you sure you want to permanently delete this credential from the vault?")) return;
     if (deletingSecretNote) return;
+
+    const ok = await confirmAction({
+      title: "Delete Credential",
+      message: "Are you sure you want to permanently delete this credential from the vault? This cannot be recovered.",
+      confirmLabel: "Delete Credential",
+      variant: "danger",
+    });
+    if (!ok) return;
 
     setDeletingSecretNote(true);
     try {
@@ -346,8 +369,10 @@ export default function SecretVaultPage() {
         }
         return remaining;
       });
+      toast.success("Credential deleted from vault");
     } catch (err) {
       console.error("Failed to delete credential", err);
+      toast.error(getErrorMessage(err, "Failed to delete credential"));
     } finally {
       setDeletingSecretNote(false);
     }
@@ -357,6 +382,7 @@ export default function SecretVaultPage() {
     if (!text) return;
     navigator.clipboard.writeText(text);
     setCopiedField(fieldKey);
+    toast.info(`Copied ${fieldKey} to clipboard`);
     setTimeout(() => setCopiedField(null), 2000);
   };
 
@@ -568,9 +594,8 @@ export default function SecretVaultPage() {
           {/* Credentials Item List */}
           <div className="flex-1 overflow-y-auto p-2.5 space-y-1.5 custom-scrollbar max-h-[600px] lg:max-h-full">
             {loadingCredentials && credentials.length === 0 && (
-              <div className="py-12 text-center text-slate-500 text-xs flex items-center justify-center gap-2">
-                <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />
-                <span>Decrypting credentials with .env key...</span>
+              <div className="py-12">
+                <LoadingState message="Decrypting credentials with Zero-Knowledge key..." />
               </div>
             )}
 

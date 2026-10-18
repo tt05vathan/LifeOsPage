@@ -8,17 +8,27 @@ import {
   Trash2, 
   Plus, 
   Smile, 
-  Calendar,
-  Frown,
-  Activity,
-  Heart,
-  BookOpen,
-  ArrowLeft,
-  Loader2
+  Calendar, 
+  Frown, 
+  Activity, 
+  Heart, 
+  BookOpen, 
+  ArrowLeft, 
+  Loader2 
 } from "lucide-react";
+import { 
+  PageLoading, 
+  ErrorState, 
+  toast, 
+  getErrorMessage, 
+  confirmAction 
+} from "../../components/ui/feedback";
 
 export default function JournalPage() {
   const [entries, setEntries] = useState<JournalEntry[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [mood, setMood] = useState("Productive");
@@ -32,11 +42,18 @@ export default function JournalPage() {
   }, []);
 
   async function loadEntries() {
+    setLoading(true);
+    setError(null);
     try {
       const data = await journalApi.list();
       setEntries(data);
     } catch (err) {
       console.error("Failed to load journal entries", err);
+      const msg = getErrorMessage(err, "Failed to load journal entries");
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -47,8 +64,8 @@ export default function JournalPage() {
     setCreatingEntry(true);
     try {
       const created = await journalApi.create({
-        title: title || "Daily Reflection",
-        content,
+        title: title.trim() || "Daily Reflection",
+        content: content.trim(),
         mood
       });
       setEntries((prev) => [created, ...prev]);
@@ -56,31 +73,43 @@ export default function JournalPage() {
       setContent("");
       setMood("Productive");
       setShowAddForm(false);
+      toast.success("Journal entry recorded");
     } catch (err) {
       console.error("Failed to create entry", err);
+      toast.error(getErrorMessage(err, "Failed to save journal entry"));
     } finally {
       setCreatingEntry(false);
     }
   }
 
-  async function handleDeleteEntry(id: string) {
-    if (!confirm("Are you sure you want to delete this journal entry?")) return;
-    if (pendingEntryIds.has(id)) return;
+  async function handleDeleteEntry(entry: JournalEntry) {
+    if (pendingEntryIds.has(entry.id)) return;
+
+    const ok = await confirmAction({
+      title: "Delete Journal Entry",
+      message: `Are you sure you want to delete "${entry.title || "this reflection"}"? This action cannot be undone.`,
+      confirmLabel: "Delete Entry",
+      variant: "danger",
+    });
+    if (!ok) return;
 
     setPendingEntryIds((prev) => {
       const next = new Set(prev);
-      next.add(id);
+      next.add(entry.id);
       return next;
     });
+
     try {
-      await journalApi.delete(id);
-      setEntries((prev) => prev.filter((entry) => entry.id !== id));
+      await journalApi.delete(entry.id);
+      setEntries((prev) => prev.filter((item) => item.id !== entry.id));
+      toast.success("Journal entry deleted");
     } catch (err) {
       console.error("Failed to delete entry", err);
+      toast.error(getErrorMessage(err, "Failed to delete entry"));
     } finally {
       setPendingEntryIds((prev) => {
         const next = new Set(prev);
-        next.delete(id);
+        next.delete(entry.id);
         return next;
       });
     }
@@ -106,6 +135,20 @@ export default function JournalPage() {
     }
   };
 
+  if (loading) {
+    return <PageLoading message="Loading reflection journal..." />;
+  }
+
+  if (error) {
+    return (
+      <ErrorState 
+        title="Could not load journal" 
+        message={error} 
+        onRetry={loadEntries} 
+      />
+    );
+  }
+
   return (
     <div className="space-y-6 animate-fade-in-up w-full">
       {/* Header */}
@@ -127,7 +170,7 @@ export default function JournalPage() {
         </div>
         <button
           onClick={() => setShowAddForm(true)}
-          className="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl text-xs uppercase tracking-wider transition-all flex items-center gap-1.5 shadow-lg shadow-emerald-500/10 active:scale-[0.98] w-fit"
+          className="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl text-xs uppercase tracking-wider transition-all flex items-center gap-1.5 shadow-lg shadow-emerald-500/10 active:scale-[0.98] w-fit cursor-pointer"
         >
           <Plus className="h-4.5 w-4.5" />
           <span>New Entry</span>
@@ -171,9 +214,10 @@ export default function JournalPage() {
                     </span>
                   )}
                   <button
-                    onClick={() => handleDeleteEntry(entry.id)}
+                    onClick={() => handleDeleteEntry(entry)}
                     disabled={pendingEntryIds.has(entry.id)}
-                    className="p-1.5 border border-transparent hover:border-slate-800 text-slate-600 hover:text-rose-455 hover:bg-rose-950/10 rounded-xl transition-all disabled:opacity-60 disabled:cursor-not-allowed"
+                    className="p-1.5 border border-transparent hover:border-slate-800 text-slate-600 hover:text-rose-455 hover:bg-rose-950/10 rounded-xl transition-all disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+                    title="Delete Entry"
                   >
                     {pendingEntryIds.has(entry.id) ? (
                       <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />
@@ -199,6 +243,12 @@ export default function JournalPage() {
               <p className="text-xs font-bold uppercase tracking-wider">Journal Registry Empty</p>
               <p className="text-[11px] text-slate-550 max-w-sm">No reflection logs configured. Write your first reflection above!</p>
             </div>
+            <button
+              onClick={() => setShowAddForm(true)}
+              className="mt-2 px-4 py-2 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 rounded-xl text-xs font-bold transition-all cursor-pointer"
+            >
+              + Create First Reflection
+            </button>
           </div>
         )}
       </div>
@@ -252,14 +302,14 @@ export default function JournalPage() {
                 <button
                   type="button"
                   onClick={() => setShowAddForm(false)}
-                  className="px-4 py-2 bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200 rounded-xl transition-all"
+                  className="px-4 py-2 bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200 rounded-xl transition-all cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={creatingEntry}
-                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl transition-all active:scale-[0.98] disabled:opacity-60"
+                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl transition-all active:scale-[0.98] disabled:opacity-60 cursor-pointer"
                 >
                   {creatingEntry ? (
                     <span className="inline-flex items-center gap-2">

@@ -15,38 +15,44 @@ import {
   Award,
   Sparkles
 } from "lucide-react";
+import { PageLoading, ErrorState, toast, getErrorMessage } from "../../../components/ui/feedback";
 
 export default function RoadmapPage() {
   const [phases, setPhases] = useState<Phase[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<string | null>(null);
   const [expandedPhases, setExpandedPhases] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
-    async function loadRoadmap() {
-      try {
-        const data = await academyApi.getRoadmap();
-        setPhases(data);
-        
-        // Auto-expand the phase that contains the "current" topic
-        const initialExpanded: Record<string, boolean> = {};
-        data.forEach((phase) => {
-          const hasCurrent = phase.topics.some((t) => t.status === "current");
-          const hasCompleted = phase.topics.some((t) => t.status === "completed");
-          // Expand if it has current topic or is the first phase
-          if (hasCurrent || phase.order === 1 || (hasCompleted && !phase.topics.every(t => t.status === "completed"))) {
-            initialExpanded[phase.id] = true;
-          }
-        });
-        setExpandedPhases(initialExpanded);
-      } catch (err) {
-        setError("Failed to load curriculum roadmap.");
-      } finally {
-        setLoading(false);
-      }
-    }
     loadRoadmap();
   }, []);
+
+  async function loadRoadmap() {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await academyApi.getRoadmap();
+      setPhases(data);
+      
+      // Auto-expand the phase that contains the "current" topic
+      const initialExpanded: Record<string, boolean> = {};
+      data.forEach((phase) => {
+        const hasCurrent = phase.topics.some((t) => t.status === "current");
+        const hasCompleted = phase.topics.some((t) => t.status === "completed");
+        // Expand if it has current topic or is the first phase
+        if (hasCurrent || phase.order === 1 || (hasCompleted && !phase.topics.every(t => t.status === "completed"))) {
+          initialExpanded[phase.id] = true;
+        }
+      });
+      setExpandedPhases(initialExpanded);
+    } catch (err) {
+      const msg = getErrorMessage(err, "Failed to load curriculum roadmap.");
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setLoading(false);
+    }
+  }
 
   const togglePhase = (phaseId: string) => {
     setExpandedPhases((prev) => ({
@@ -62,13 +68,16 @@ export default function RoadmapPage() {
   };
 
   if (loading) {
+    return <PageLoading message="Loading curriculum roadmap..." />;
+  }
+
+  if (error && phases.length === 0) {
     return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <div className="relative">
-          <div className="animate-spin rounded-full h-8 w-8 border-2 border-slate-800 border-t-violet-400"></div>
-          <div className="absolute inset-0 m-auto h-1.5 w-1.5 rounded-full bg-violet-400 animate-ping"></div>
-        </div>
-      </div>
+      <ErrorState 
+        title="Could not load roadmap" 
+        message={error} 
+        onRetry={loadRoadmap} 
+      />
     );
   }
 
@@ -95,16 +104,8 @@ export default function RoadmapPage() {
         </div>
       </div>
 
-      {error && (
-        <div className="bg-rose-950/10 border border-rose-900/30 text-rose-450 p-4 rounded-xl text-xs font-semibold max-w-xl flex items-center gap-2">
-          <span className="h-2 w-2 rounded-full bg-rose-500 animate-ping"></span>
-          <span>{error}</span>
-        </div>
-      )}
-
       {/* Timeline Wrapper */}
       <div className="relative pl-4 md:pl-8 border-l border-slate-800/60 space-y-6 ml-2 md:ml-4 py-4">
-        
         {phases.map((phase) => {
           const progress = getPhaseProgress(phase);
           const isExpanded = !!expandedPhases[phase.id];
@@ -179,7 +180,7 @@ export default function RoadmapPage() {
                         />
                       </div>
                     </div>
-                    <button className="p-1.5 hover:bg-slate-900 rounded-lg text-slate-500 hover:text-slate-350 transition-colors">
+                    <button className="p-1.5 hover:bg-slate-900 rounded-lg text-slate-500 hover:text-slate-350 transition-colors cursor-pointer">
                       {isExpanded ? <ChevronDown className="h-4.5 w-4.5" /> : <ChevronRight className="h-4.5 w-4.5" />}
                     </button>
                   </div>
@@ -240,7 +241,7 @@ export default function RoadmapPage() {
                             {isCurrent && (
                               <Link 
                                 href="/academy"
-                                className="px-3 py-1 bg-violet-500 hover:bg-violet-400 text-slate-950 font-bold rounded-lg text-[9px] uppercase tracking-wider flex items-center gap-1 transition-all active:scale-[0.98]"
+                                className="px-3 py-1 bg-violet-500 hover:bg-violet-400 text-slate-950 font-bold rounded-lg text-[9px] uppercase tracking-wider flex items-center gap-1 transition-all active:scale-[0.98] cursor-pointer"
                               >
                                 <span>Study Now</span>
                                 <ChevronRight className="h-3 w-3" />

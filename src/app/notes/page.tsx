@@ -24,10 +24,13 @@ import {
   X,
   Loader2
 } from "lucide-react";
+import { toast, confirmAction, getErrorMessage, PageLoading, ErrorState } from "../../components/ui/feedback";
 
 export default function NotesPage() {
   const [notes, setNotes] = useState<Note[]>([]);
   const [selectedNote, setSelectedNote] = useState<Note | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [category, setCategory] = useState("Personal");
@@ -89,14 +92,19 @@ export default function NotesPage() {
   }, [isFullScreen, title, content, category, collection, tags, selectedNote]);
 
   async function loadNotes() {
+    setLoading(true);
+    setError("");
     try {
       const data = await notesApi.list();
-      setNotes(data);
-      if (data.length > 0 && !selectedNote) {
+      setNotes(data || []);
+      if (data && data.length > 0 && !selectedNote) {
         selectNote(data[0]);
       }
     } catch (err) {
       console.error("Failed to load notes", err);
+      setError(getErrorMessage(err, "Failed to load notes."));
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -128,21 +136,25 @@ export default function NotesPage() {
         const updated = await notesApi.update(selectedNote.id, noteData);
         setNotes((prev) => prev.map((n) => (n.id === selectedNote.id ? updated : n)));
         setSelectedNote(updated);
+        toast.success("Note updated successfully");
       } else {
         const created = await notesApi.create(noteData);
         setNotes((prev) => [created, ...prev]);
         setSelectedNote(created);
+        toast.success("Note created successfully");
       }
       setIsEditing(false);
     } catch (err) {
       console.error("Failed to save note", err);
+      toast.error(getErrorMessage(err, "Failed to save note"));
     } finally {
       setSavingNote(false);
     }
   }
 
   async function handleDelete(id: string) {
-    if (!confirm("Are you sure you want to delete this note?")) return;
+    const confirmed = await confirmAction("Are you sure you want to delete this note?");
+    if (!confirmed) return;
     if (pendingNoteIds.has(id)) return;
 
     setPendingNoteIds((prev) => {
@@ -164,8 +176,10 @@ export default function NotesPage() {
         }
         return remaining;
       });
+      toast.success("Note deleted successfully");
     } catch (err) {
       console.error("Failed to delete note", err);
+      toast.error(getErrorMessage(err, "Failed to delete note"));
     } finally {
       setPendingNoteIds((prev) => {
         const next = new Set(prev);
@@ -189,8 +203,10 @@ export default function NotesPage() {
       if (selectedNote?.id === note.id) {
         setSelectedNote(updated);
       }
+      toast.success(updated.is_favorite ? "Added to favorites ⭐" : "Removed from favorites");
     } catch (err) {
       console.error("Failed to toggle favorite", err);
+      toast.error(getErrorMessage(err, "Failed to toggle favorite"));
     } finally {
       setPendingNoteIds((prev) => {
         const next = new Set(prev);
@@ -256,8 +272,9 @@ export default function NotesPage() {
       setImportFile(null);
       setImportCollection("");
       setImportTags("");
+      toast.success("Markdown file imported successfully!");
     } catch (err) {
-      alert("Failed to import markdown file.");
+      toast.error(getErrorMessage(err, "Failed to import markdown file"));
     } finally {
       setImportingMarkdown(false);
     }
@@ -277,6 +294,18 @@ export default function NotesPage() {
     }
     return true;
   });
+
+  if (loading) {
+    return <PageLoading message="Loading workspace notes…" />;
+  }
+
+  if (error && notes.length === 0) {
+    return (
+      <div className="p-8 max-w-xl mx-auto">
+        <ErrorState message={error} onRetry={loadNotes} />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 animate-fade-in-up">

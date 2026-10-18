@@ -6,24 +6,26 @@ import { expensesApi, ExpenseTransaction, ExpenseSummary } from "../../services/
 import { 
   Plus, 
   Trash2, 
-  ArrowLeft,
-  DollarSign,
-  TrendingUp,
-  TrendingDown,
-  CreditCard,
-  User,
-  Users,
-  Sparkles,
-  Calendar,
-  Layers,
-  FileText,
-  Loader2
+  ArrowLeft, 
+  TrendingUp, 
+  CreditCard, 
+  User, 
+  Users, 
+  Loader2 
 } from "lucide-react";
+import { 
+  PageLoading, 
+  LoadingState, 
+  toast, 
+  getErrorMessage, 
+  confirmAction 
+} from "../../components/ui/feedback";
 
 export default function ExpensesPage() {
   const [transactions, setTransactions] = useState<ExpenseTransaction[]>([]);
   const [summary, setSummary] = useState<ExpenseSummary | null>(null);
   const [loading, setLoading] = useState(true);
+  const [initialLoading, setInitialLoading] = useState(true);
 
   const [creatingTransaction, setCreatingTransaction] = useState(false);
   const [pendingDeleteTransactionIds, setPendingDeleteTransactionIds] = useState<Set<string>>(new Set());
@@ -72,7 +74,6 @@ export default function ExpensesPage() {
       if (today.getFullYear() === currentYear && today.getMonth() + 1 === currentMonth) {
         setDate(today.toISOString().split("T")[0]);
       } else {
-        // Pad month with leading zero if needed
         const formattedMonth = currentMonth < 10 ? `0${currentMonth}` : `${currentMonth}`;
         setDate(`${currentYear}-${formattedMonth}-01`);
       }
@@ -122,8 +123,10 @@ export default function ExpensesPage() {
       setSummary(sum);
     } catch (err) {
       console.error("Failed to load room expenses data", err);
+      toast.error(getErrorMessage(err, "Failed to load room expenses"));
     } finally {
       setLoading(false);
+      setInitialLoading(false);
     }
   }
 
@@ -133,7 +136,6 @@ export default function ExpensesPage() {
 
     setCreatingTransaction(true);
     try {
-      // Map personal funding to credit+debit backend trigger values
       let apiPayer = payer;
       if (type === "debit") {
         if (payer === "Vat (Personal)") {
@@ -148,16 +150,15 @@ export default function ExpensesPage() {
         amount: parseFloat(amount),
         payer: apiPayer as any,
         category,
-        description: description || undefined,
+        description: description.trim() || undefined,
         date
       });
 
-      // Reset form
       setAmount("");
       setDescription("");
       setShowAddModal(false);
+      toast.success("Expense transaction logged successfully");
       
-      // Reload lists and statistics
       if (page === 1) {
         await loadData(currentYear, currentMonth, filterType, 1, limit);
       } else {
@@ -165,14 +166,22 @@ export default function ExpensesPage() {
       }
     } catch (err) {
       console.error("Failed to create room transaction", err);
+      toast.error(getErrorMessage(err, "Failed to create transaction"));
     } finally {
       setCreatingTransaction(false);
     }
   }
 
   async function handleDeleteTransaction(id: string) {
-    if (!confirm("Are you sure you want to delete this transaction?")) return;
     if (pendingDeleteTransactionIds.has(id)) return;
+
+    const ok = await confirmAction({
+      title: "Delete Transaction",
+      message: "Are you sure you want to delete this expense record? This will adjust joint and personal balances.",
+      confirmLabel: "Delete Transaction",
+      variant: "danger",
+    });
+    if (!ok) return;
 
     setPendingDeleteTransactionIds((prev) => {
       const next = new Set(prev);
@@ -181,6 +190,7 @@ export default function ExpensesPage() {
     });
     try {
       await expensesApi.delete(id);
+      toast.success("Transaction deleted");
       if (page === 1) {
         await loadData(currentYear, currentMonth, filterType, 1, limit);
       } else {
@@ -188,6 +198,7 @@ export default function ExpensesPage() {
       }
     } catch (err) {
       console.error("Failed to delete transaction", err);
+      toast.error(getErrorMessage(err, "Failed to delete transaction"));
     } finally {
       setPendingDeleteTransactionIds((prev) => {
         const next = new Set(prev);
@@ -196,8 +207,6 @@ export default function ExpensesPage() {
       });
     }
   }
-
-
 
   const getPayerColor = (p: string) => {
     switch (p) {
@@ -225,6 +234,10 @@ export default function ExpensesPage() {
   };
 
   const filteredTransactions = transactions || [];
+
+  if (initialLoading) {
+    return <PageLoading message="Loading room expense tracker..." />;
+  }
 
   return (
     <div className="space-y-6 animate-fade-in-up w-full">
@@ -277,7 +290,7 @@ export default function ExpensesPage() {
           {/* Add Transaction Button */}
           <button
             onClick={() => setShowAddModal(true)}
-            className="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl text-xs uppercase tracking-wider transition-all flex items-center gap-1.5 shadow-lg shadow-emerald-500/10 active:scale-[0.98]"
+            className="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl text-xs uppercase tracking-wider transition-all flex items-center gap-1.5 shadow-lg shadow-emerald-500/10 active:scale-[0.98] cursor-pointer"
           >
             <Plus className="h-4.5 w-4.5" />
             <span>Add Transaction</span>
@@ -285,14 +298,13 @@ export default function ExpensesPage() {
         </div>
       </div>
 
-
       {/* Statistics Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         {/* Joint Account Card */}
         <div className="glass-panel p-5 border border-slate-800/80 rounded-2xl flex items-center justify-between shadow-lg relative overflow-hidden group">
           <div className="space-y-1 z-10">
             <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Joint Balance</p>
-            <h2 className="text-2xl font-black text-slate-100">₹{summary?.joint_account_balance.toFixed(2) || "0.00"}</h2>
+            <h2 className="text-2xl font-black text-slate-100">₹{summary?.joint_account_balance?.toFixed(2) || "0.00"}</h2>
             <p className="text-[10px] text-slate-400 font-medium">Available shared room cash</p>
           </div>
           <div className="h-10 w-10 bg-violet-500/10 border border-violet-500/20 text-violet-400 rounded-xl flex items-center justify-center shrink-0 z-10">
@@ -304,7 +316,7 @@ export default function ExpensesPage() {
         <div className="glass-panel p-5 border border-slate-800/80 rounded-2xl flex items-center justify-between shadow-lg relative overflow-hidden group">
           <div className="space-y-1 z-10">
             <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Monthly Credits</p>
-            <h2 className="text-2xl font-black text-slate-100">₹{summary?.total_credits.toFixed(2) || "0.00"}</h2>
+            <h2 className="text-2xl font-black text-slate-100">₹{summary?.total_credits?.toFixed(2) || "0.00"}</h2>
             <p className="text-[10px] text-emerald-400 font-bold">This Month's Funding</p>
           </div>
           <div className="h-10 w-10 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 rounded-xl flex items-center justify-center shrink-0 z-10">
@@ -316,7 +328,7 @@ export default function ExpensesPage() {
         <div className="glass-panel p-5 border border-slate-800/80 rounded-2xl flex items-center justify-between shadow-lg relative overflow-hidden group">
           <div className="space-y-1 z-10">
             <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Vat Monthly Credits</p>
-            <h2 className="text-2xl font-black text-slate-100">₹{summary?.credits_by_me.toFixed(2) || "0.00"}</h2>
+            <h2 className="text-2xl font-black text-slate-100">₹{summary?.credits_by_me?.toFixed(2) || "0.00"}</h2>
             <p className="text-[10px] text-slate-400 font-medium">Vat's contribution</p>
           </div>
           <div className="h-10 w-10 bg-emerald-500/15 border border-emerald-500/25 text-emerald-400 rounded-xl flex items-center justify-center shrink-0 z-10">
@@ -328,7 +340,7 @@ export default function ExpensesPage() {
         <div className="glass-panel p-5 border border-slate-800/80 rounded-2xl flex items-center justify-between shadow-lg relative overflow-hidden group">
           <div className="space-y-1 z-10">
             <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Sagar Monthly Credits</p>
-            <h2 className="text-2xl font-black text-slate-100">₹{summary?.credits_by_friend.toFixed(2) || "0.00"}</h2>
+            <h2 className="text-2xl font-black text-slate-100">₹{summary?.credits_by_friend?.toFixed(2) || "0.00"}</h2>
             <p className="text-[10px] text-slate-400 font-medium">Sagar's contribution</p>
           </div>
           <div className="h-10 w-10 bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 rounded-xl flex items-center justify-center shrink-0 z-10">
@@ -345,7 +357,7 @@ export default function ExpensesPage() {
           <div className="flex gap-1.5 bg-slate-950/40 p-1 border border-slate-800/60 rounded-xl w-full sm:w-auto">
             <button
               onClick={() => setFilterType("all")}
-              className={`flex-1 sm:flex-none px-4 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all ${
+              className={`flex-1 sm:flex-none px-4 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer ${
                 filterType === "all"
                   ? "bg-slate-900 text-emerald-400 border border-slate-800"
                   : "text-slate-450 hover:text-slate-200 border border-transparent"
@@ -355,7 +367,7 @@ export default function ExpensesPage() {
             </button>
             <button
               onClick={() => setFilterType("credit")}
-              className={`flex-1 sm:flex-none px-4 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all ${
+              className={`flex-1 sm:flex-none px-4 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer ${
                 filterType === "credit"
                   ? "bg-slate-900 text-emerald-400 border border-slate-800"
                   : "text-slate-450 hover:text-slate-200 border border-transparent"
@@ -365,7 +377,7 @@ export default function ExpensesPage() {
             </button>
             <button
               onClick={() => setFilterType("debit")}
-              className={`flex-1 sm:flex-none px-4 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all ${
+              className={`flex-1 sm:flex-none px-4 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer ${
                 filterType === "debit"
                   ? "bg-slate-900 text-emerald-400 border border-slate-800"
                   : "text-slate-450 hover:text-slate-200 border border-transparent"
@@ -395,10 +407,10 @@ export default function ExpensesPage() {
         </div>
 
         {/* Table View */}
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto min-h-[220px]">
           {loading ? (
-            <div className="p-16 text-center text-slate-500 text-xs font-semibold">
-              Loading room expense sheets...
+            <div className="py-16">
+              <LoadingState message="Fetching room expense sheets..." />
             </div>
           ) : filteredTransactions.length === 0 ? (
             <div className="p-16 text-center text-slate-500 rounded-2xl flex flex-col items-center justify-center space-y-3">
@@ -454,7 +466,7 @@ export default function ExpensesPage() {
                       <button
                         onClick={() => handleDeleteTransaction(tx.id)}
                         disabled={pendingDeleteTransactionIds.has(tx.id)}
-                        className="p-1.5 border border-transparent hover:border-slate-800 text-slate-600 hover:text-rose-455 hover:bg-rose-950/10 rounded-xl transition-all disabled:opacity-60 disabled:cursor-not-allowed"
+                        className="p-1.5 border border-transparent hover:border-slate-800 text-slate-600 hover:text-rose-455 hover:bg-rose-950/10 rounded-xl transition-all disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
                         title="Delete Log"
                       >
                         {pendingDeleteTransactionIds.has(tx.id) ? (
@@ -544,7 +556,7 @@ export default function ExpensesPage() {
                   <button
                     type="button"
                     onClick={() => setType("debit")}
-                    className={`py-2 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all ${
+                    className={`py-2 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer ${
                       type === "debit"
                         ? "bg-slate-900 text-emerald-400 border border-slate-800"
                         : "text-slate-450 border border-transparent"
@@ -555,7 +567,7 @@ export default function ExpensesPage() {
                   <button
                     type="button"
                     onClick={() => setType("credit")}
-                    className={`py-2 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all ${
+                    className={`py-2 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer ${
                       type === "credit"
                         ? "bg-slate-900 text-emerald-400 border border-slate-800"
                         : "text-slate-450 border border-transparent"
@@ -667,14 +679,14 @@ export default function ExpensesPage() {
                 <button
                   type="button"
                   onClick={() => setShowAddModal(false)}
-                  className="px-4 py-2 bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200 rounded-xl transition-all"
+                  className="px-4 py-2 bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200 rounded-xl transition-all cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={creatingTransaction}
-                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl transition-all active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl transition-all active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
                 >
                   {creatingTransaction ? (
                     <span className="inline-flex items-center gap-2">

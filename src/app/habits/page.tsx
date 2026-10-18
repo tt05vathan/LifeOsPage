@@ -8,15 +8,18 @@ import {
   CheckCircle2, 
   Plus, 
   Trash2, 
-  Calendar,
-  Zap,
-  Sparkles,
-  ArrowLeft,
-  Loader2
+  Calendar, 
+  Zap, 
+  Sparkles, 
+  ArrowLeft, 
+  Loader2 
 } from "lucide-react";
+import { toast, confirmAction, getErrorMessage, PageLoading, ErrorState } from "../../components/ui/feedback";
 
 export default function HabitsPage() {
   const [habits, setHabits] = useState<Habit[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [name, setName] = useState("");
   const [showAddForm, setShowAddForm] = useState(false);
 
@@ -28,11 +31,16 @@ export default function HabitsPage() {
   }, []);
 
   async function loadHabits() {
+    setLoading(true);
+    setError("");
     try {
       const data = await habitsApi.list();
-      setHabits(data);
+      setHabits(data || []);
     } catch (err) {
       console.error("Failed to load habits", err);
+      setError(getErrorMessage(err, "Failed to load habits."));
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -46,8 +54,10 @@ export default function HabitsPage() {
       setHabits((prev) => [...prev, created]);
       setName("");
       setShowAddForm(false);
+      toast.success("Habit created successfully!");
     } catch (err) {
       console.error("Failed to create habit", err);
+      toast.error(getErrorMessage(err, "Failed to create habit"));
     } finally {
       setCreatingHabit(false);
     }
@@ -62,15 +72,18 @@ export default function HabitsPage() {
     });
 
     try {
-      let updated;
+      let updated: Habit;
       if (isChecked) {
         updated = await habitsApi.check(habit.id);
+        toast.success(`Completed! Streak: ${updated.streak} day${updated.streak === 1 ? "" : "s"} 🔥`);
       } else {
         updated = await habitsApi.uncheck(habit.id);
+        toast.info("Habit check-in removed");
       }
       setHabits((prev) => prev.map((h) => (h.id === habit.id ? updated : h)));
     } catch (err) {
       console.error("Failed to update check-in", err);
+      toast.error(getErrorMessage(err, "Failed to update check-in"));
     } finally {
       setPendingHabitIds((prev) => {
         const next = new Set(prev);
@@ -81,7 +94,8 @@ export default function HabitsPage() {
   }
 
   async function handleDeleteHabit(id: string) {
-    if (!confirm("Are you sure you want to delete this habit?")) return;
+    const confirmed = await confirmAction("Are you sure you want to delete this habit?");
+    if (!confirmed) return;
     if (pendingHabitIds.has(id)) return;
 
     setPendingHabitIds((prev) => {
@@ -92,8 +106,10 @@ export default function HabitsPage() {
     try {
       await habitsApi.delete(id);
       setHabits((prev) => prev.filter((h) => h.id !== id));
+      toast.success("Habit deleted successfully");
     } catch (err) {
       console.error("Failed to delete habit", err);
+      toast.error(getErrorMessage(err, "Failed to delete habit"));
     } finally {
       setPendingHabitIds((prev) => {
         const next = new Set(prev);
@@ -120,6 +136,18 @@ export default function HabitsPage() {
   };
 
   const past30Days = getPast30Days();
+
+  if (loading) {
+    return <PageLoading message="Loading habits & streaks…" />;
+  }
+
+  if (error && habits.length === 0) {
+    return (
+      <div className="p-8 max-w-xl mx-auto">
+        <ErrorState message={error} onRetry={loadHabits} />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 animate-fade-in-up">
@@ -166,7 +194,7 @@ export default function HabitsPage() {
                   <button
                     onClick={() => handleDeleteHabit(habit.id)}
                     disabled={pendingHabitIds.has(habit.id)}
-                    className="text-slate-655 hover:text-rose-450 transition-colors p-1 disabled:opacity-60 disabled:cursor-not-allowed"
+                    className="text-slate-500 hover:text-rose-400 transition-colors p-1 disabled:opacity-60 disabled:cursor-not-allowed"
                   >
                     {pendingHabitIds.has(habit.id) ? (
                       <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />
@@ -199,7 +227,7 @@ export default function HabitsPage() {
                           className={`h-2.5 w-2.5 rounded-sm transition-all duration-300 ${
                             completed 
                               ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]" 
-                              : "bg-slate-900 border border-slate-850"
+                              : "bg-slate-900 border border-slate-800"
                           }`}
                           title={`Date: ${dateStr} - ${completed ? "Completed" : "Incomplete"}`}
                         />
@@ -241,10 +269,10 @@ export default function HabitsPage() {
 
         {habits.length === 0 && (
           <div className="col-span-full bg-slate-950/20 border border-slate-800/80 p-16 text-center text-slate-500 rounded-2xl flex flex-col items-center justify-center space-y-3 shadow-inner">
-            <Zap className="h-10 w-10 text-slate-655" />
+            <Zap className="h-10 w-10 text-slate-600" />
             <div className="space-y-1">
               <p className="text-xs font-bold uppercase tracking-wider">No Habits Logged</p>
-              <p className="text-[11px] text-slate-550 max-w-sm">No active habits. Create a habit to start building streaks!</p>
+              <p className="text-[11px] text-slate-500 max-w-sm">No active habits. Create a habit to start building streaks!</p>
             </div>
           </div>
         )}

@@ -13,30 +13,36 @@ import {
   Tag,
   GraduationCap
 } from "lucide-react";
+import { PageLoading, ErrorState, toast, getErrorMessage } from "../../../components/ui/feedback";
 
 export default function ConceptsPage() {
   const [concepts, setConcepts] = useState<Concept[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedConcept, setSelectedConcept] = useState<Concept | null>(null);
 
   useEffect(() => {
-    async function loadConcepts() {
-      try {
-        const data = await academyApi.getConcepts();
-        setConcepts(data);
-        if (data.length > 0) {
-          setSelectedConcept(data[0]);
-        }
-      } catch (err) {
-        setError("Failed to load concept library.");
-      } finally {
-        setLoading(false);
-      }
-    }
     loadConcepts();
   }, []);
+
+  async function loadConcepts() {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await academyApi.getConcepts();
+      setConcepts(data);
+      if (data.length > 0) {
+        setSelectedConcept(data[0]);
+      }
+    } catch (err) {
+      const msg = getErrorMessage(err, "Failed to load concept library.");
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setLoading(false);
+    }
+  }
 
   // Filter concepts based on search query
   const filteredConcepts = concepts.filter((c) => {
@@ -58,13 +64,16 @@ export default function ConceptsPage() {
   });
 
   if (loading) {
+    return <PageLoading message="Loading concept knowledge library..." />;
+  }
+
+  if (error && concepts.length === 0) {
     return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <div className="relative">
-          <div className="animate-spin rounded-full h-8 w-8 border-2 border-slate-800 border-t-violet-400"></div>
-          <div className="absolute inset-0 m-auto h-1.5 w-1.5 rounded-full bg-violet-400 animate-ping"></div>
-        </div>
-      </div>
+      <ErrorState 
+        title="Could not load concepts" 
+        message={error} 
+        onRetry={loadConcepts} 
+      />
     );
   }
 
@@ -90,13 +99,6 @@ export default function ConceptsPage() {
           </div>
         </div>
       </div>
-
-      {error && (
-        <div className="bg-rose-950/10 border border-rose-900/30 text-rose-450 p-4 rounded-xl text-xs font-semibold max-w-xl flex items-center gap-2">
-          <span className="h-2 w-2 rounded-full bg-rose-500 animate-ping"></span>
-          <span>{error}</span>
-        </div>
-      )}
 
       {/* Grid Content */}
       <div className="flex flex-col lg:flex-row h-auto lg:h-[calc(100vh-16rem)] gap-6">
@@ -134,7 +136,7 @@ export default function ConceptsPage() {
                       }`}
                     >
                       <span className="truncate max-w-[85%]">{concept.concept_name}</span>
-                      <Tag className="h-3.5 w-3.5 text-slate-600 shrink-0" />
+                      <Tag className="h-3.5 w-3.5 text-slate-650 shrink-0" />
                     </div>
                   ))}
                 </div>
@@ -166,7 +168,7 @@ export default function ConceptsPage() {
                 
                 <Link
                   href={`/academy/lesson?id=${selectedConcept.lesson_id}`}
-                  className="px-3.5 py-1.5 bg-slate-900 border border-slate-800/80 hover:border-violet-500/20 text-slate-300 hover:text-violet-400 font-bold rounded-xl text-[10px] uppercase tracking-wider transition-all flex items-center gap-1 shrink-0"
+                  className="px-3.5 py-1.5 bg-slate-900 border border-slate-800/80 hover:border-violet-500/20 text-slate-300 hover:text-violet-400 font-bold rounded-xl text-[10px] uppercase tracking-wider transition-all flex items-center gap-1 shrink-0 cursor-pointer"
                 >
                   <ExternalLink className="h-3.5 w-3.5" />
                   <span>Review Lesson</span>

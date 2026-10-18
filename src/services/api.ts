@@ -152,9 +152,10 @@ export const knowledgeApi = {
 
 // Tasks APIs
 export interface TaskSubtask {
-  id: string;
+  id?: string;
   title: string;
   completed: boolean;
+  position?: number;
 }
 
 export interface TaskActivity {
@@ -208,6 +209,17 @@ export const tasksApi = {
   uncomplete: async (id: string) => {
     const res = await api.post<Task>(`/tasks/${id}/uncomplete`);
     return res.data;
+  },
+  createSubtask: async (taskId: string, data: { title: string; completed?: boolean; id?: string }) => {
+    const res = await api.post<TaskSubtask>(`/tasks/${taskId}/subtasks`, data);
+    return res.data;
+  },
+  updateSubtask: async (taskId: string, subtaskId: string, data: { title?: string; completed?: boolean }) => {
+    const res = await api.put<TaskSubtask>(`/tasks/${taskId}/subtasks/${subtaskId}`, data);
+    return res.data;
+  },
+  deleteSubtask: async (taskId: string, subtaskId: string) => {
+    await api.delete(`/tasks/${taskId}/subtasks/${subtaskId}`);
   },
 };
 

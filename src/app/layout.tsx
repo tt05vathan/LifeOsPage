@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { ToastProvider } from "../components/ui/feedback";
 
 export const metadata: Metadata = {
   title: "Personal Life OS - Interactive Productivity Hub",
@@ -17,7 +18,9 @@ export default function RootLayout({
   return (
     <html lang="en" className="h-full antialiased dark">
       <body className="min-h-full flex flex-col bg-[#05060f] text-slate-100 selection:bg-emerald-500/30 selection:text-emerald-300">
-        {children}
+        <ToastProvider>
+          {children}
+        </ToastProvider>
       </body>
     </html>
   );

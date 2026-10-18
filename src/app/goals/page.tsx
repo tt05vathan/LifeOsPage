@@ -8,16 +8,19 @@ import {
   Trash2, 
   Plus, 
   Edit3, 
-  CheckCircle,
-  AlertTriangle,
-  ChevronRight,
-  TrendingUp,
-  ArrowLeft,
-  Loader2
+  CheckCircle, 
+  AlertTriangle, 
+  ChevronRight, 
+  TrendingUp, 
+  ArrowLeft, 
+  Loader2 
 } from "lucide-react";
+import { toast, confirmAction, getErrorMessage, PageLoading, ErrorState } from "../../components/ui/feedback";
 
 export default function GoalsPage() {
   const [goals, setGoals] = useState<Goal[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [title, setTitle] = useState("");
   const [targetValue, setTargetValue] = useState("");
   const [currentValue, setCurrentValue] = useState("");
@@ -35,11 +38,16 @@ export default function GoalsPage() {
   }, []);
 
   async function loadGoals() {
+    setLoading(true);
+    setError("");
     try {
       const data = await goalsApi.list();
-      setGoals(data);
+      setGoals(data || []);
     } catch (err) {
       console.error("Failed to load goals", err);
+      setError(getErrorMessage(err, "Failed to load goals."));
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -59,8 +67,10 @@ export default function GoalsPage() {
       setTargetValue("");
       setCurrentValue("");
       setShowAddForm(false);
+      toast.success("Goal created successfully!");
     } catch (err) {
       console.error("Failed to create goal", err);
+      toast.error(getErrorMessage(err, "Failed to create goal"));
     } finally {
       setCreatingGoal(false);
     }
@@ -79,15 +89,18 @@ export default function GoalsPage() {
       setShowUpdateModal(false);
       setSelectedGoal(null);
       setUpdateValue("");
+      toast.success("Goal progress updated!");
     } catch (err) {
       console.error("Failed to update goal progress", err);
+      toast.error(getErrorMessage(err, "Failed to update goal progress"));
     } finally {
       setUpdatingGoal(false);
     }
   }
 
   async function handleDeleteGoal(id: string) {
-    if (!confirm("Are you sure you want to delete this goal?")) return;
+    const confirmed = await confirmAction("Are you sure you want to delete this goal?");
+    if (!confirmed) return;
     if (pendingGoalIds.has(id)) return;
 
     setPendingGoalIds((prev) => {
@@ -98,8 +111,10 @@ export default function GoalsPage() {
     try {
       await goalsApi.delete(id);
       setGoals((prev) => prev.filter((g) => g.id !== id));
+      toast.success("Goal deleted successfully");
     } catch (err) {
       console.error("Failed to delete goal", err);
+      toast.error(getErrorMessage(err, "Failed to delete goal"));
     } finally {
       setPendingGoalIds((prev) => {
         const next = new Set(prev);
@@ -113,6 +128,18 @@ export default function GoalsPage() {
     if (!goal.target_value || goal.target_value <= 0) return 0;
     const pct = (goal.current_value / goal.target_value) * 100;
     return Math.min(Math.round(pct), 100);
+  }
+
+  if (loading) {
+    return <PageLoading message="Loading target goals…" />;
+  }
+
+  if (error && goals.length === 0) {
+    return (
+      <div className="p-8 max-w-xl mx-auto">
+        <ErrorState message={error} onRetry={loadGoals} />
+      </div>
+    );
   }
 
   return (
@@ -161,7 +188,7 @@ export default function GoalsPage() {
                   <button
                     onClick={() => handleDeleteGoal(goal.id)}
                     disabled={pendingGoalIds.has(goal.id)}
-                    className="text-slate-600 hover:text-rose-450 transition-colors p-1.5 disabled:opacity-60 disabled:cursor-not-allowed"
+                    className="text-slate-500 hover:text-rose-400 transition-colors p-1.5 disabled:opacity-60 disabled:cursor-not-allowed"
                   >
                     {pendingGoalIds.has(goal.id) ? (
                       <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />
@@ -224,10 +251,10 @@ export default function GoalsPage() {
 
         {goals.length === 0 && (
           <div className="col-span-full bg-slate-950/20 border border-slate-800/80 p-16 text-center text-slate-500 rounded-2xl flex flex-col items-center justify-center space-y-3 shadow-inner">
-            <Target className="h-10 w-10 text-slate-655" />
+            <Target className="h-10 w-10 text-slate-600" />
             <div className="space-y-1">
               <p className="text-xs font-bold uppercase tracking-wider">Target Registry Empty</p>
-              <p className="text-[11px] text-slate-550 max-w-sm">No target goals configured. Start building milestones above!</p>
+              <p className="text-[11px] text-slate-500 max-w-sm">No target goals configured. Start building milestones above!</p>
             </div>
           </div>
         )}
@@ -313,7 +340,7 @@ export default function GoalsPage() {
             </h2>
             <form onSubmit={handleUpdateProgress} className="space-y-4">
               <div>
-                <p className="text-[11px] text-slate-450 mb-3 uppercase tracking-wider font-bold">Goal: <span className="text-slate-200">{selectedGoal.title}</span></p>
+                <p className="text-[11px] text-slate-400 mb-3 uppercase tracking-wider font-bold">Goal: <span className="text-slate-200">{selectedGoal.title}</span></p>
                 <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">New Metric Value</label>
                 <input
                   type="number"

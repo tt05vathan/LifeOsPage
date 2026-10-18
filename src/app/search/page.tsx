@@ -12,10 +12,10 @@ import {
   Target, 
   Lock,
   ArrowRight,
-  Sparkles,
   SearchIcon,
   ArrowLeft
 } from "lucide-react";
+import { LoadingState, toast, getErrorMessage } from "../../components/ui/feedback";
 
 export default function SearchPage() {
   const [query, setQuery] = useState("");
@@ -30,10 +30,11 @@ export default function SearchPage() {
     setLoading(true);
     setSearched(true);
     try {
-      const data = await searchApi.query(query);
+      const data = await searchApi.query(query.trim());
       setResults(data);
     } catch (err) {
       console.error("Failed to query search", err);
+      toast.error(getErrorMessage(err, "Search query failed"));
     } finally {
       setLoading(false);
     }
@@ -110,20 +111,17 @@ export default function SearchPage() {
         <button
           type="submit"
           disabled={loading}
-          className="bg-emerald-500 hover:bg-emerald-400 text-[#05060f] px-6 py-3.5 rounded-xl font-bold text-xs md:text-sm uppercase tracking-wider transition-all shadow-lg shadow-emerald-500/10 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
+          className="bg-emerald-500 hover:bg-emerald-400 text-[#05060f] px-6 py-3.5 rounded-xl font-bold text-xs md:text-sm uppercase tracking-wider transition-all shadow-lg shadow-emerald-500/10 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
         >
-          {loading ? "Searching" : "Search"}
+          {loading ? "Searching..." : "Search"}
         </button>
       </form>
 
       {/* Results Container */}
       <div className="space-y-4">
         {loading && (
-          <div className="flex items-center justify-center py-16">
-            <div className="relative">
-              <div className="animate-spin rounded-full h-8 w-8 border-2 border-slate-800 border-t-emerald-400"></div>
-              <div className="absolute inset-0 m-auto h-1.5 w-1.5 rounded-full bg-emerald-400 animate-ping"></div>
-            </div>
+          <div className="py-16">
+            <LoadingState message="Searching across workspace indexes..." />
           </div>
         )}
 
@@ -131,7 +129,7 @@ export default function SearchPage() {
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                Index query returned {results.length} matches
+                Index query returned {results.length} {results.length === 1 ? "match" : "matches"}
               </h2>
             </div>
 
