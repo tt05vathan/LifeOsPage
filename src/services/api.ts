@@ -1,19 +1,40 @@
 import axios from "axios";
 import { useAuthStore } from "../stores/auth";
 
-let API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8001";
+function resolveApiUrl(): string {
+  const envUrl = process.env.NEXT_PUBLIC_API_URL?.trim();
 
-if (typeof window !== "undefined") {
-  const hostname = window.location.hostname;
-  if (hostname && hostname !== "localhost" && hostname !== "127.0.0.1") {
-    API_URL = `http://${hostname}:8001`;
+  if (typeof window !== "undefined") {
+    const hostname = window.location.hostname;
+    const isLocalhost = hostname === "localhost" || hostname === "127.0.0.1";
+    const isPrivateLan =
+      hostname.startsWith("192.168.") ||
+      hostname.startsWith("10.") ||
+      /^172\.(1[6-9]|2[0-9]|3[0-1])\./.test(hostname) ||
+      hostname.endsWith(".local");
+
+    // In a browser on production (e.g. vercel.app, custom domains)
+    if (!isLocalhost && !isPrivateLan) {
+      if (envUrl && !envUrl.includes("localhost") && !envUrl.includes("127.0.0.1")) {
+        return envUrl;
+      }
+      return envUrl || "";
+    }
+
+    // On local LAN devices (e.g. testing from mobile on same Wi-Fi)
+    if (isPrivateLan && (!envUrl || envUrl.includes("localhost"))) {
+      return `http://${hostname}:8001`;
+    }
   }
+
+  if (envUrl && !envUrl.includes(":8000")) {
+    return envUrl;
+  }
+
+  return "http://localhost:8001";
 }
 
-// Ensure port 8000 is never targeted (8000 is occupied by WSL relay; FastAPI runs on 8001)
-if (!API_URL || API_URL.includes(":8000")) {
-  API_URL = "http://localhost:8001";
-}
+export const API_URL = resolveApiUrl();
 
 export const api = axios.create({
   baseURL: API_URL,
