@@ -36,7 +36,6 @@ import {
   Eye,
   Copy,
   FileText,
-  FolderKanban,
   Folder,
   FolderPlus
 } from "lucide-react";
@@ -322,7 +321,7 @@ export default function TasksPage() {
   const [newSubtaskInput, setNewSubtaskInput] = useState("");
   
   // Projects State
-  const [selectedProject, setSelectedProject] = useState<string>("all");
+  const [selectedProject, setSelectedProject] = useState<string>("Core Platform");
   const [customProjects, setCustomProjects] = useState<string[]>([]);
   const [showNewProjectModal, setShowNewProjectModal] = useState(false);
   const [newProjectInput, setNewProjectInput] = useState("");
@@ -409,15 +408,37 @@ export default function TasksPage() {
   }
 
   const allProjects = useMemo(() => {
-    const set = new Set<string>(["General"]);
-    customProjects.forEach((p) => {
-      if (p && p.trim()) set.add(p.trim());
-    });
+    const list: string[] = [];
     tasks.forEach((t) => {
-      if (t.project && t.project.trim()) set.add(t.project.trim());
+      const p = (t.project || "General").trim();
+      if (p && !list.some((item) => item.toLowerCase() === p.toLowerCase())) {
+        list.push(p);
+      }
     });
-    return Array.from(set);
+    customProjects.forEach((p) => {
+      const trimmed = p.trim();
+      if (trimmed && !list.some((item) => item.toLowerCase() === trimmed.toLowerCase())) {
+        list.push(trimmed);
+      }
+    });
+    if (!list.some((item) => item.toLowerCase() === "general")) {
+      list.push("General");
+    }
+    return list;
   }, [tasks, customProjects]);
+
+  // Keep selectedProject valid and synchronized
+  useEffect(() => {
+    if (allProjects.length > 0) {
+      if (
+        !selectedProject ||
+        selectedProject === "all" ||
+        !allProjects.some((p) => p.toLowerCase() === selectedProject.toLowerCase())
+      ) {
+        setSelectedProject(allProjects[0]);
+      }
+    }
+  }, [allProjects, selectedProject]);
 
   const handleCreateProject = () => {
     const trimmed = newProjectInput.trim();
@@ -551,7 +572,7 @@ export default function TasksPage() {
     setDrawerStatus(defaultStatus);
     setDrawerPriority("Medium");
     setDrawerCategory("ENGINEERING");
-    setDrawerProject(selectedProject !== "all" ? selectedProject : "General");
+    setDrawerProject(selectedProject || "General");
     setDrawerAssignee("Admin");
     setDrawerDueDate(new Date().toISOString().split("T")[0]);
     setDrawerSubtasks([]);
@@ -837,12 +858,10 @@ export default function TasksPage() {
   const filteredTasks = useMemo(() => {
     return tasks
       .filter((task) => {
-        // Project filter
-        if (selectedProject !== "all") {
-          const taskProj = task.project || "General";
-          if (taskProj.toLowerCase() !== selectedProject.toLowerCase()) {
-            return false;
-          }
+        // Project filter - strictly by active project tab
+        const taskProj = task.project || "General";
+        if (taskProj.toLowerCase() !== selectedProject.toLowerCase()) {
+          return false;
         }
         // Scope filter
         if (activeScope === "my" && task.assignee?.toLowerCase() !== "admin") {
@@ -976,29 +995,6 @@ export default function TasksPage() {
 
           {/* Middle: Project Switcher Tabs */}
           <div className="flex items-center gap-1.5 p-1 bg-[#0a0e18] border border-slate-800/80 rounded-xl overflow-x-auto max-w-full xl:max-w-xl custom-scrollbar shrink-0">
-            {/* All Projects Tab */}
-            <button
-              type="button"
-              onClick={() => setSelectedProject("all")}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
-                selectedProject === "all"
-                  ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 shadow-sm shadow-emerald-500/10"
-                  : "text-slate-400 hover:text-slate-200 hover:bg-[#161a29]"
-              }`}
-            >
-              <FolderKanban className="w-3.5 h-3.5" />
-              <span>All Projects</span>
-              <span
-                className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
-                  selectedProject === "all"
-                    ? "bg-emerald-500/25 text-emerald-300 font-bold"
-                    : "bg-slate-800 text-slate-400"
-                }`}
-              >
-                {tasks.length}
-              </span>
-            </button>
-
             {/* Individual Project Tabs */}
             {allProjects.map((proj) => {
               const count = tasks.filter(
