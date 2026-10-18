@@ -32,7 +32,13 @@ import {
   GitPullRequest,
   Sparkles,
   ArrowRight,
-  Archive
+  Archive,
+  Eye,
+  Copy,
+  FileText,
+  FolderKanban,
+  Folder,
+  FolderPlus
 } from "lucide-react";
 import { toast, confirmAction, getErrorMessage, PageLoading, ErrorState, EmptyState } from "../../components/ui/feedback";
 
@@ -51,6 +57,7 @@ const INITIAL_DEMO_TASKS: Task[] = [
     title: "Reasoncodes audit & validation",
     description: "Audit reason code mapping across system microservices and ensure schema parity.",
     category: "SYSTEM",
+    project: "Core Platform",
     priority: "Low",
     status: "todo",
     completed: false,
@@ -71,6 +78,7 @@ const INITIAL_DEMO_TASKS: Task[] = [
     title: "Cluster memory reallocation for historical logs",
     description: "Reallocate memory partitions on ElasticSearch cluster for high-volume historical log indices.",
     category: "INFRA",
+    project: "Infrastructure",
     priority: "Medium",
     status: "todo",
     completed: false,
@@ -91,6 +99,7 @@ const INITIAL_DEMO_TASKS: Task[] = [
     title: "OAuth 2.1 refresh token rotation policy setup",
     description: "Implement rolling refresh token rotation policy to invalidate compromised session tokens immediately.",
     category: "SECURITY",
+    project: "Security & Auth",
     priority: "Low",
     status: "todo",
     completed: false,
@@ -106,6 +115,7 @@ const INITIAL_DEMO_TASKS: Task[] = [
     title: "implement generation of rop values with rop formula",
     description: "Implement the Re-Order Point (ROP) recalculation batch module according to standard inventory mathematics:\n\nROP = (Daily Demand × Lead Time in Days) + Safety Stock\n\nEnsure values clamp smoothly against zero and trigger purchase requisition alerts when replenishment criteria are satisfied.",
     category: "ENGINEERING",
+    project: "Wholesale Ops",
     priority: "Medium",
     status: "in_progress",
     completed: false,
@@ -129,6 +139,7 @@ const INITIAL_DEMO_TASKS: Task[] = [
     title: "source batch id generation logic and its endpoint",
     description: "Generate unique traceable batch identification sequences per facility warehouse and export via REST endpoint.",
     category: "BACKEND API",
+    project: "Wholesale Ops",
     priority: "Medium",
     status: "todo",
     completed: false,
@@ -147,6 +158,7 @@ const INITIAL_DEMO_TASKS: Task[] = [
     title: "check rephishment (refilling stock) in po form",
     description: "Validate the replenishment quantity calculation auto-fill logic inside purchase order modal forms.",
     category: "INVENTORY",
+    project: "Wholesale Ops",
     priority: "Medium",
     status: "todo",
     completed: false,
@@ -166,6 +178,7 @@ const INITIAL_DEMO_TASKS: Task[] = [
     title: "Vendor reconciliation data sync",
     description: "Automate daily reconciliation sync with 3rd party vendor ledger over SFTP connector.",
     category: "FINANCE",
+    project: "Wholesale Ops",
     priority: "Urgent",
     status: "todo",
     completed: false,
@@ -181,6 +194,7 @@ const INITIAL_DEMO_TASKS: Task[] = [
     title: "as now teh debit note is raising automatically but it should be approved by the po manage r",
     description: "Debit notes were previously auto-released upon creation. Update business rules to require mandatory PO Manager signature.",
     category: "WORKFLOW",
+    project: "Wholesale Ops",
     priority: "High",
     status: "in_progress",
     completed: false,
@@ -201,6 +215,7 @@ const INITIAL_DEMO_TASKS: Task[] = [
     title: "check qty_avilable is population or returning correctly or not?",
     description: "Investigate QA issue where qty_available returns null for warehouse items with multiple lot numbers.",
     category: "QA / BUG",
+    project: "Core Platform",
     priority: "High",
     status: "review",
     completed: false,
@@ -222,6 +237,7 @@ const INITIAL_DEMO_TASKS: Task[] = [
     title: "Room expenses ledger GraphQL resolvers typing",
     description: "Add TypeScript strict schema types and GraphQL resolver definitions for expense split ledger transactions.",
     category: "API",
+    project: "Core Platform",
     priority: "Medium",
     status: "review",
     completed: false,
@@ -242,6 +258,7 @@ const INITIAL_DEMO_TASKS: Task[] = [
     title: "Database migration script for user sessions",
     description: "Executed PostgreSQL migration for indexing active user session tokens.",
     category: "INFRA",
+    project: "Infrastructure",
     priority: "Low",
     status: "done",
     completed: true,
@@ -257,6 +274,7 @@ const INITIAL_DEMO_TASKS: Task[] = [
     title: "JWT token signing key rotation schedule",
     description: "Configured automated RS256 key rotation schedule with AWS KMS / vault backend.",
     category: "AUTH",
+    project: "Security & Auth",
     priority: "Low",
     status: "done",
     completed: true,
@@ -272,6 +290,7 @@ const INITIAL_DEMO_TASKS: Task[] = [
     title: "Habits tracker streak recalculation cron job",
     description: "Added nocturnal background worker to recalculate consecutive habit streaks at midnight UTC.",
     category: "CORE",
+    project: "Core Platform",
     priority: "Low",
     status: "done",
     completed: true,
@@ -302,16 +321,35 @@ export default function TasksPage() {
   const [isCreatingNew, setIsCreatingNew] = useState(false);
   const [newSubtaskInput, setNewSubtaskInput] = useState("");
   
+  // Projects State
+  const [selectedProject, setSelectedProject] = useState<string>("all");
+  const [customProjects, setCustomProjects] = useState<string[]>([]);
+  const [showNewProjectModal, setShowNewProjectModal] = useState(false);
+  const [newProjectInput, setNewProjectInput] = useState("");
+
   // Drawer form state for active/new task
   const [drawerTitle, setDrawerTitle] = useState("");
   const [drawerDesc, setDrawerDesc] = useState("");
   const [drawerStatus, setDrawerStatus] = useState<ColumnStatus>("todo");
   const [drawerPriority, setDrawerPriority] = useState<string>("Medium");
   const [drawerCategory, setDrawerCategory] = useState<string>("ENGINEERING");
+  const [drawerProject, setDrawerProject] = useState<string>("General");
   const [drawerAssignee, setDrawerAssignee] = useState<string>("Admin");
   const [drawerDueDate, setDrawerDueDate] = useState<string>("");
   const [drawerSubtasks, setDrawerSubtasks] = useState<TaskSubtask[]>([]);
   const [drawerActivity, setDrawerActivity] = useState<TaskActivity[]>([]);
+
+  // Description Reader Modal State
+  const [showDescModal, setShowDescModal] = useState(false);
+  const [descCopied, setDescCopied] = useState(false);
+
+  const handleCopyDesc = () => {
+    if (!drawerDesc) return;
+    navigator.clipboard.writeText(drawerDesc);
+    setDescCopied(true);
+    toast.success("Description copied to clipboard!");
+    setTimeout(() => setDescCopied(false), 2000);
+  };
 
   // Action status
   const [pendingTaskIds, setPendingTaskIds] = useState<Set<string>>(new Set());
@@ -331,17 +369,76 @@ export default function TasksPage() {
         e.preventDefault();
         searchInputRef.current?.focus();
       }
-      if (e.key === "Escape" && isDrawerOpen) {
-        setIsDrawerOpen(false);
+      if (e.key === "Escape") {
+        if (showNewProjectModal) {
+          setShowNewProjectModal(false);
+        } else if (showDescModal) {
+          setShowDescModal(false);
+        } else if (isDrawerOpen) {
+          setIsDrawerOpen(false);
+        }
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isDrawerOpen]);
+  }, [isDrawerOpen, showDescModal, showNewProjectModal]);
 
   useEffect(() => {
     loadTasks();
+    if (typeof window !== "undefined") {
+      const stored = localStorage.getItem("lifeos_custom_projects");
+      if (stored) {
+        try {
+          const parsed = JSON.parse(stored);
+          if (Array.isArray(parsed)) setCustomProjects(parsed);
+        } catch (e) {}
+      }
+    }
+    loadProjects();
   }, []);
+
+  async function loadProjects() {
+    try {
+      const list = await tasksApi.listProjects();
+      if (list && list.length > 0) {
+        setCustomProjects((prev) => Array.from(new Set([...prev, ...list])));
+      }
+    } catch (e) {
+      // server offline or demo mode
+    }
+  }
+
+  const allProjects = useMemo(() => {
+    const set = new Set<string>(["General"]);
+    customProjects.forEach((p) => {
+      if (p && p.trim()) set.add(p.trim());
+    });
+    tasks.forEach((t) => {
+      if (t.project && t.project.trim()) set.add(t.project.trim());
+    });
+    return Array.from(set);
+  }, [tasks, customProjects]);
+
+  const handleCreateProject = () => {
+    const trimmed = newProjectInput.trim();
+    if (!trimmed) {
+      toast.error("Please enter a project name");
+      return;
+    }
+    const exists = allProjects.some((p) => p.toLowerCase() === trimmed.toLowerCase());
+    if (!exists) {
+      const updated = [...customProjects, trimmed];
+      setCustomProjects(updated);
+      if (typeof window !== "undefined") {
+        localStorage.setItem("lifeos_custom_projects", JSON.stringify(updated));
+      }
+    }
+    setSelectedProject(trimmed);
+    setDrawerProject(trimmed);
+    setShowNewProjectModal(false);
+    setNewProjectInput("");
+    toast.success(`Project "${trimmed}" created & active!`);
+  };
 
   async function loadTasks() {
     setLoading(true);
@@ -363,6 +460,7 @@ export default function TasksPage() {
             category: t.category || "GENERAL",
             assignee: t.assignee || "Admin",
             priority: t.priority || "Medium",
+            project: t.project || "General",
             subtasks: t.subtasks || [],
             activity: t.activity || []
           };
@@ -436,6 +534,7 @@ export default function TasksPage() {
     setDrawerStatus((task.status as ColumnStatus) || (task.completed ? "done" : "todo"));
     setDrawerPriority(task.priority || "Medium");
     setDrawerCategory(task.category || "ENGINEERING");
+    setDrawerProject(task.project || "General");
     setDrawerAssignee(task.assignee || "Admin");
     setDrawerDueDate(task.due_date || "");
     setDrawerSubtasks(task.subtasks || []);
@@ -452,6 +551,7 @@ export default function TasksPage() {
     setDrawerStatus(defaultStatus);
     setDrawerPriority("Medium");
     setDrawerCategory("ENGINEERING");
+    setDrawerProject(selectedProject !== "all" ? selectedProject : "General");
     setDrawerAssignee("Admin");
     setDrawerDueDate(new Date().toISOString().split("T")[0]);
     setDrawerSubtasks([]);
@@ -487,6 +587,7 @@ export default function TasksPage() {
           due_date: drawerDueDate || undefined,
           priority: drawerPriority,
           category: drawerCategory,
+          project: drawerProject,
           assignee: drawerAssignee,
           status: drawerStatus,
           completed: drawerStatus === "done",
@@ -496,6 +597,7 @@ export default function TasksPage() {
         const createdMapped: Task = {
           ...created,
           status: (created.status as ColumnStatus) || drawerStatus,
+          project: created.project || drawerProject,
           subtasks: created.subtasks || [],
           activity: [
             {
@@ -524,6 +626,7 @@ export default function TasksPage() {
           due_date: drawerDueDate || undefined,
           priority: drawerPriority,
           category: drawerCategory,
+          project: drawerProject,
           assignee: drawerAssignee,
           status: drawerStatus,
           completed: isCompleted,
@@ -537,6 +640,7 @@ export default function TasksPage() {
                   ...t,
                   ...updated,
                   status: (updated.status as ColumnStatus) || drawerStatus,
+                  project: updated.project || drawerProject,
                   completed: isCompleted,
                   subtasks: updated.subtasks || drawerSubtasks,
                 }
@@ -654,12 +758,14 @@ export default function TasksPage() {
     }
   };
 
-  // Add new Subtask
-  const handleAddSubtask = () => {
+  // Add new Subtask / Checklist item
+  const handleAddSubtask = async () => {
     if (!newSubtaskInput.trim()) return;
+    const title = newSubtaskInput.trim();
+    const tempId = `st-${Date.now()}`;
     const newSt: TaskSubtask = {
-      id: `st-${Date.now()}`,
-      title: newSubtaskInput.trim(),
+      id: tempId,
+      title,
       completed: false
     };
     const updated = [...drawerSubtasks, newSt];
@@ -670,11 +776,28 @@ export default function TasksPage() {
       setTasks((prev) =>
         prev.map((t) => (t.id === selectedTaskId ? { ...t, subtasks: updated } : t))
       );
+
+      // Auto-save subtask to backend if it's an existing server task
+      if (!selectedTaskId.startsWith("task-")) {
+        try {
+          const res = await tasksApi.createSubtask(selectedTaskId, { title, completed: false });
+          if (res && res.id) {
+            const synced = updated.map((st) => (st.id === tempId ? { ...st, id: res.id } : st));
+            setDrawerSubtasks(synced);
+            setTasks((prev) =>
+              prev.map((t) => (t.id === selectedTaskId ? { ...t, subtasks: synced } : t))
+            );
+          }
+          toast.success("Checklist item added");
+        } catch (e) {
+          toast.error(getErrorMessage(e, "Failed to sync checklist item with server"));
+        }
+      }
     }
   };
 
-  // Remove Subtask
-  const handleRemoveSubtask = (subtaskId?: string) => {
+  // Remove Subtask / Checklist item
+  const handleRemoveSubtask = async (subtaskId?: string) => {
     if (!subtaskId) return;
     const updated = drawerSubtasks.filter((st) => st.id !== subtaskId);
     setDrawerSubtasks(updated);
@@ -682,6 +805,16 @@ export default function TasksPage() {
       setTasks((prev) =>
         prev.map((t) => (t.id === selectedTaskId ? { ...t, subtasks: updated } : t))
       );
+
+      // Auto-delete from backend if it's an existing server task
+      if (!selectedTaskId.startsWith("task-") && !subtaskId.startsWith("st-")) {
+        try {
+          await tasksApi.deleteSubtask(selectedTaskId, subtaskId);
+          toast.success("Checklist item deleted");
+        } catch (e) {
+          toast.error(getErrorMessage(e, "Failed to remove checklist item from server"));
+        }
+      }
     }
   };
 
@@ -700,57 +833,80 @@ export default function TasksPage() {
     setDraggedTaskId(null);
   };
 
-  // Telemetry Matrix Calculations
-  const telemetry = useMemo(() => {
-    const total = tasks.length;
-    const backlog = tasks.filter((t) => t.status === "backlog").length;
-    const todo = tasks.filter((t) => t.status === "todo").length;
-    const inProgress = tasks.filter((t) => t.status === "in_progress").length;
-    const review = tasks.filter((t) => t.status === "review").length;
-    const done = tasks.filter((t) => t.status === "done" || t.completed).length;
-    const velocity = total > 0 ? Math.round((done / total) * 100) : 0;
-    return { total, backlog, todo, inProgress, review, done, velocity };
-  }, [tasks]);
-
   // Filtered & Sorted Tasks
   const filteredTasks = useMemo(() => {
-    return tasks.filter((task) => {
-      // Scope filter
-      if (activeScope === "my" && task.assignee?.toLowerCase() !== "admin") {
-        return false;
-      }
-      // Search query filter
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const matchesTitle = task.title.toLowerCase().includes(q);
-        const matchesId = task.id.toLowerCase().includes(q);
-        const matchesDesc = (task.description || "").toLowerCase().includes(q);
-        const matchesCategory = (task.category || "").toLowerCase().includes(q);
-        if (!matchesTitle && !matchesId && !matchesDesc && !matchesCategory) return false;
-      }
-      // Priority filter
-      if (priorityFilter !== "all" && task.priority?.toLowerCase() !== priorityFilter.toLowerCase()) {
-        return false;
-      }
-      // Category filter
-      if (categoryFilter !== "all" && task.category?.toLowerCase() !== categoryFilter.toLowerCase()) {
-        return false;
-      }
-      return true;
-    }).sort((a, b) => {
-      if (sortBy === "priority") {
-        const pOrder: Record<string, number> = { Urgent: 4, High: 3, Medium: 2, Low: 1 };
-        return (pOrder[b.priority || "Medium"] || 0) - (pOrder[a.priority || "Medium"] || 0);
-      }
-      if (sortBy === "due_date") {
-        return (a.due_date || "9999").localeCompare(b.due_date || "9999");
-      }
-      if (sortBy === "title") {
-        return a.title.localeCompare(b.title);
-      }
-      return (b.created_at || "").localeCompare(a.created_at || "");
-    });
-  }, [tasks, activeScope, searchQuery, priorityFilter, categoryFilter, sortBy]);
+    return tasks
+      .filter((task) => {
+        // Project filter
+        if (selectedProject !== "all") {
+          const taskProj = task.project || "General";
+          if (taskProj.toLowerCase() !== selectedProject.toLowerCase()) {
+            return false;
+          }
+        }
+        // Scope filter
+        if (activeScope === "my" && task.assignee?.toLowerCase() !== "admin") {
+          return false;
+        }
+        // Search query filter
+        if (searchQuery.trim()) {
+          const q = searchQuery.toLowerCase();
+          const matchesTitle = task.title.toLowerCase().includes(q);
+          const matchesId = task.id.toLowerCase().includes(q);
+          const matchesDesc = (task.description || "").toLowerCase().includes(q);
+          const matchesCategory = (task.category || "").toLowerCase().includes(q);
+          const matchesProject = (task.project || "").toLowerCase().includes(q);
+          if (
+            !matchesTitle &&
+            !matchesId &&
+            !matchesDesc &&
+            !matchesCategory &&
+            !matchesProject
+          )
+            return false;
+        }
+        // Priority filter
+        if (
+          priorityFilter !== "all" &&
+          task.priority?.toLowerCase() !== priorityFilter.toLowerCase()
+        ) {
+          return false;
+        }
+        // Category filter
+        if (
+          categoryFilter !== "all" &&
+          task.category?.toLowerCase() !== categoryFilter.toLowerCase()
+        ) {
+          return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        if (sortBy === "priority") {
+          const pOrder: Record<string, number> = { Urgent: 4, High: 3, Medium: 2, Low: 1 };
+          return (pOrder[b.priority || "Medium"] || 0) - (pOrder[a.priority || "Medium"] || 0);
+        }
+        if (sortBy === "due_date") {
+          return (a.due_date || "9999").localeCompare(b.due_date || "9999");
+        }
+        if (sortBy === "title") {
+          return a.title.localeCompare(b.title);
+        }
+        return (b.created_at || "").localeCompare(a.created_at || "");
+      });
+  }, [tasks, selectedProject, activeScope, searchQuery, priorityFilter, categoryFilter, sortBy]);
+
+  // Telemetry Matrix Calculations
+  const telemetry = useMemo(() => {
+    const total = filteredTasks.length;
+    const backlog = filteredTasks.filter((t) => t.status === "backlog").length;
+    const todo = filteredTasks.filter((t) => t.status === "todo").length;
+    const inProgress = filteredTasks.filter((t) => t.status === "in_progress").length;
+    const review = filteredTasks.filter((t) => t.status === "review").length;
+    const done = filteredTasks.filter((t) => t.status === "done" || t.completed).length;
+    const velocity = total > 0 ? Math.round((done / total) * 100) : 0;
+    return { total, backlog, todo, inProgress, review, done, velocity };
+  }, [filteredTasks]);
 
   // Priority badge styling
   const getPriorityBadgeClass = (priority?: string) => {
@@ -795,8 +951,8 @@ export default function TasksPage() {
 
       {/* Header Section */}
       <div className="flex flex-col gap-2.5 mb-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+          <div className="flex items-center gap-3 shrink-0">
             <Link
               href="/dashboard"
               className="w-8 h-8 rounded-lg bg-[#1c1f2a] hover:bg-[#262a35] flex items-center justify-center text-slate-400 hover:text-slate-100 transition-all cursor-pointer shadow-sm border border-slate-800/60 shrink-0"
@@ -813,13 +969,84 @@ export default function TasksPage() {
                 </span>
               </div>
               <p className="text-xs text-slate-400 mt-0.5 font-normal">
-                Organize and monitor your personal and career milestones.
+                Organize and monitor tasks across active projects.
               </p>
             </div>
           </div>
 
+          {/* Middle: Project Switcher Tabs */}
+          <div className="flex items-center gap-1.5 p-1 bg-[#0a0e18] border border-slate-800/80 rounded-xl overflow-x-auto max-w-full xl:max-w-xl custom-scrollbar shrink-0">
+            {/* All Projects Tab */}
+            <button
+              type="button"
+              onClick={() => setSelectedProject("all")}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                selectedProject === "all"
+                  ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 shadow-sm shadow-emerald-500/10"
+                  : "text-slate-400 hover:text-slate-200 hover:bg-[#161a29]"
+              }`}
+            >
+              <FolderKanban className="w-3.5 h-3.5" />
+              <span>All Projects</span>
+              <span
+                className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
+                  selectedProject === "all"
+                    ? "bg-emerald-500/25 text-emerald-300 font-bold"
+                    : "bg-slate-800 text-slate-400"
+                }`}
+              >
+                {tasks.length}
+              </span>
+            </button>
+
+            {/* Individual Project Tabs */}
+            {allProjects.map((proj) => {
+              const count = tasks.filter(
+                (t) => (t.project || "General").toLowerCase() === proj.toLowerCase()
+              ).length;
+              const isActive = selectedProject.toLowerCase() === proj.toLowerCase();
+              return (
+                <button
+                  key={proj}
+                  type="button"
+                  onClick={() => setSelectedProject(proj)}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                    isActive
+                      ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 shadow-sm shadow-emerald-500/10"
+                      : "text-slate-400 hover:text-slate-200 hover:bg-[#161a29]"
+                  }`}
+                >
+                  <Folder className="w-3.5 h-3.5" />
+                  <span>{proj}</span>
+                  <span
+                    className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
+                      isActive
+                        ? "bg-emerald-500/25 text-emerald-300 font-bold"
+                        : "bg-slate-800 text-slate-400"
+                    }`}
+                  >
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+
+            {/* + Button to Create a Project */}
+            <button
+              type="button"
+              onClick={() => {
+                setNewProjectInput("");
+                setShowNewProjectModal(true);
+              }}
+              className="p-1.5 rounded-lg bg-[#141928] hover:bg-emerald-500/20 text-slate-400 hover:text-emerald-400 border border-slate-700/60 hover:border-emerald-500/40 transition-all shrink-0 cursor-pointer"
+              title="Create New Project"
+            >
+              <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+            </button>
+          </div>
+
           {/* Action Cluster */}
-          <div className="flex items-center gap-2 self-start sm:self-auto">
+          <div className="flex items-center gap-2 self-start xl:self-auto shrink-0">
             {/* View Switcher Tabs */}
             <div className="flex items-center p-0.5 rounded-lg bg-[#0a0e18] border border-slate-800/60 shadow-sm">
               <button
@@ -1014,7 +1241,7 @@ export default function TasksPage() {
         <div className="w-full overflow-x-auto pt-2 pb-2">
           <div className="grid grid-flow-col auto-cols-[minmax(260px,1fr)] gap-3 min-h-[540px] items-stretch w-full">
             {COLUMNS.map((col) => {
-              const columnTasks = tasks.filter((t) => (t.status || "todo") === col.id);
+              const columnTasks = filteredTasks.filter((t) => (t.status || "todo") === col.id);
               const isInProgress = col.id === "in_progress";
 
               return (
@@ -1089,11 +1316,19 @@ export default function TasksPage() {
                           )}
 
                           <div className="flex items-start justify-between gap-2">
-                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-[#262a35] text-slate-300">
-                              {task.category || "TASK"}
-                            </span>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-[#262a35] text-slate-300">
+                                {task.category || "TASK"}
+                              </span>
+                              {task.project && (
+                                <span className="px-1.5 py-0.5 rounded text-[9px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center gap-1">
+                                  <Folder className="w-2.5 h-2.5" />
+                                  {task.project}
+                                </span>
+                              )}
+                            </div>
                             <span
-                              className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider ${getPriorityBadgeClass(
+                              className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider shrink-0 ${getPriorityBadgeClass(
                                 task.priority
                               )}`}
                             >
@@ -1198,6 +1433,7 @@ export default function TasksPage() {
                 <tr className="border-b border-slate-800 bg-[#171b26] text-slate-400 font-semibold uppercase tracking-wider text-[10px]">
                   <th className="py-3 px-4 w-10">Done</th>
                   <th className="py-3 px-4">Task Name</th>
+                  <th className="py-3 px-4">Project</th>
                   <th className="py-3 px-4">Status</th>
                   <th className="py-3 px-4">Priority</th>
                   <th className="py-3 px-4">Category</th>
@@ -1243,6 +1479,12 @@ export default function TasksPage() {
                             </span>
                           )}
                         </div>
+                      </td>
+                      <td className="py-3 px-4">
+                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 whitespace-nowrap">
+                          <Folder className="w-3 h-3 shrink-0" />
+                          <span>{task.project || "General"}</span>
+                        </span>
                       </td>
                       <td className="py-3 px-4">
                         <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[#262a35] text-slate-300">
@@ -1328,13 +1570,13 @@ export default function TasksPage() {
             {isDrawerOpen && (
               <div
                 onClick={() => setIsDrawerOpen(false)}
-                className="fixed inset-0 bg-black/60 backdrop-blur-xs z-9998 transition-opacity duration-300"
+                className="fixed inset-0 bg-black/60 backdrop-blur-xs z-[9998] transition-opacity duration-300"
               />
             )}
 
             {/* SLIDE-OVER DRAWER */}
             <aside
-              className={`fixed top-0 right-0 w-[460px] max-w-[95vw] h-screen h-[100dvh] bg-[#171b26] border-l border-slate-800 shadow-[-20px_0_50px_rgba(0,0,0,0.85)] z-9999 flex flex-col transition-all duration-300 ease-out ${
+              className={`fixed top-0 right-0 w-[460px] max-w-[95vw] h-screen h-[100dvh] bg-[#171b26] border-l border-slate-800 shadow-[-20px_0_50px_rgba(0,0,0,0.85)] z-[9999] flex flex-col transition-all duration-300 ease-out ${
                 isDrawerOpen
                   ? "translate-x-0 opacity-100 visible pointer-events-auto"
                   : "translate-x-full opacity-0 invisible pointer-events-none"
@@ -1371,7 +1613,7 @@ export default function TasksPage() {
               </div>
 
               {/* Drawer Scrollable Body */}
-              <div className="flex-1 overflow-y-auto p-5 flex flex-col gap-5 custom-scrollbar">
+              <div className="flex-1 overflow-y-auto p-5 flex flex-col gap-4 custom-scrollbar">
                 {/* Title Editor */}
                 <div className="flex flex-col gap-1.5">
                   <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
@@ -1431,52 +1673,110 @@ export default function TasksPage() {
                     </div>
                   </div>
 
+                  {/* Project Selector */}
+                  <div className="flex flex-col gap-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                      <Folder className="w-3 h-3 text-emerald-400" />
+                      PROJECT
+                    </span>
+                    <div className="relative">
+                      <select
+                        value={drawerProject}
+                        onChange={(e) => setDrawerProject(e.target.value)}
+                        className="appearance-none w-full flex items-center justify-between pl-3 pr-6 py-1.5 rounded bg-[#1c1f2a] text-emerald-400 font-semibold text-xs border border-emerald-500/20 focus:outline-none cursor-pointer"
+                      >
+                        {allProjects.map((p) => (
+                          <option key={p} value={p}>
+                            {p}
+                          </option>
+                        ))}
+                        {!allProjects.includes(drawerProject) && drawerProject && (
+                          <option value={drawerProject}>{drawerProject}</option>
+                        )}
+                      </select>
+                      <ChevronDown className="h-3 w-3 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    </div>
+                  </div>
+
+                  {/* Category Selector */}
+                  <div className="flex flex-col gap-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      CATEGORY
+                    </span>
+                    <div className="relative">
+                      <select
+                        value={drawerCategory}
+                        onChange={(e) => setDrawerCategory(e.target.value)}
+                        className="appearance-none w-full flex items-center justify-between pl-3 pr-6 py-1.5 rounded bg-[#1c1f2a] text-slate-300 font-semibold text-xs border border-slate-700/60 focus:outline-none cursor-pointer"
+                      >
+                        <option value="ENGINEERING">ENGINEERING</option>
+                        <option value="SYSTEM">SYSTEM</option>
+                        <option value="DATA">DATA</option>
+                        <option value="GENERAL">GENERAL</option>
+                        <option value="OPS">OPS</option>
+                      </select>
+                      <ChevronDown className="h-3 w-3 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    </div>
+                  </div>
+
                   {/* Assignee */}
-                  <div className="flex flex-col gap-1 mt-1">
+                  <div className="flex flex-col gap-1">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                       ASSIGNEE
                     </span>
-                    <div className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-[#1c1f2a]">
+                    <div className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-[#1c1f2a] border border-slate-700/50">
                       <div className="w-5 h-5 rounded-full bg-emerald-500 text-[#05060f] flex items-center justify-center font-bold text-[10px]">
-                        A
+                        {(drawerAssignee || "A").slice(0, 1).toUpperCase()}
                       </div>
                       <input
                         type="text"
                         value={drawerAssignee}
                         onChange={(e) => setDrawerAssignee(e.target.value)}
-                        className="bg-transparent text-xs text-slate-200 focus:outline-none w-full"
+                        className="bg-transparent text-xs text-slate-200 focus:outline-none w-full font-medium"
                       />
                     </div>
                   </div>
 
                   {/* Due Date */}
-                  <div className="flex flex-col gap-1 mt-1">
+                  <div className="flex flex-col gap-1">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                       DUE DATE
                     </span>
-                    <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#1c1f2a] text-emerald-400 text-xs">
+                    <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#1c1f2a] text-emerald-400 text-xs border border-slate-700/50">
                       <Calendar className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
                       <input
                         type="date"
                         value={drawerDueDate}
                         onChange={(e) => setDrawerDueDate(e.target.value)}
-                        className="bg-transparent text-xs text-slate-200 focus:outline-none w-full cursor-pointer"
+                        className="bg-transparent text-xs text-slate-200 focus:outline-none w-full cursor-pointer font-medium"
                       />
                     </div>
                   </div>
                 </div>
 
                 {/* Description Block */}
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    DESCRIPTION
-                  </span>
-                  <div className="p-3.5 rounded-xl bg-[#0a0e18] border border-slate-800/60 text-slate-200 text-xs space-y-2">
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      DESCRIPTION
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowDescModal(true)}
+                      className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 text-[11px] font-semibold transition-all border border-emerald-500/25 hover:border-emerald-500/40 cursor-pointer shadow-sm shadow-emerald-500/10"
+                      title="Open full description reader in popup"
+                    >
+                      <Eye className="h-3 w-3" />
+                      <span>Read</span>
+                    </button>
+                  </div>
+                  <div className="p-3 rounded-xl bg-[#0a0e18] border border-slate-800/80 text-slate-200 text-xs space-y-2 focus-within:border-emerald-500/40 focus-within:ring-1 focus-within:ring-emerald-500/20 transition-all">
                     <textarea
                       value={drawerDesc}
                       onChange={(e) => setDrawerDesc(e.target.value)}
-                      placeholder="Add rich description or execution steps..."
-                      className="w-full bg-transparent border-0 text-slate-200 placeholder:text-slate-500 focus:outline-none resize-none min-h-[90px] text-xs leading-relaxed"
+                      placeholder="Add rich description, technical specs, or execution notes..."
+                      rows={3}
+                      className="w-full bg-transparent border-0 text-slate-200 placeholder:text-slate-500 focus:outline-none resize-y min-h-[72px] sm:min-h-[80px] text-xs leading-relaxed font-mono"
                     />
                     {drawerDesc.includes("ROP =") && (
                       <div className="p-2.5 rounded bg-[#1c1f2a] font-mono text-xs text-emerald-400 border border-emerald-500/20 select-text">
@@ -1489,17 +1789,30 @@ export default function TasksPage() {
                 {/* Subtasks / Interactive Checklist */}
                 <div className="flex flex-col gap-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      CHECKLIST (
-                      {drawerSubtasks.filter((st) => st.completed).length}/{drawerSubtasks.length})
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        CHECKLIST
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded-full bg-slate-800/90 text-emerald-400 text-[10px] font-mono font-semibold border border-slate-700/60">
+                        {drawerSubtasks.filter((st) => st.completed).length}/{drawerSubtasks.length}
+                      </span>
+                    </div>
+                    {drawerSubtasks.length > 0 && (
+                      <span className="text-[10px] font-mono text-slate-400">
+                        {Math.round(
+                          (drawerSubtasks.filter((st) => st.completed).length /
+                            drawerSubtasks.length) *
+                            100
+                        )}% done
+                      </span>
+                    )}
                   </div>
 
                   {/* Checklist Progress Bar */}
                   {drawerSubtasks.length > 0 && (
-                    <div className="w-full h-1.5 bg-[#0a0e18] rounded-full overflow-hidden">
+                    <div className="w-full h-1 bg-slate-800/80 rounded-full overflow-hidden">
                       <div
-                        className="h-full bg-emerald-400 rounded-full transition-all duration-300"
+                        className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full transition-all duration-300"
                         style={{
                           width: `${
                             Math.round(
@@ -1514,39 +1827,55 @@ export default function TasksPage() {
                   )}
 
                   {/* Checklist items list */}
-                  <div className="flex flex-col gap-1.5 mt-1">
+                  <div className="space-y-1.5 mt-0.5">
                     {drawerSubtasks.map((st) => (
                       <div
                         key={st.id}
-                        className="flex items-center justify-between p-2 rounded-lg bg-[#0a0e18] hover:bg-[#1c1f2a] border border-slate-800/60 transition-colors group"
+                        className={`group flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg border transition-all ${
+                          st.completed
+                            ? "bg-[#070a14]/60 border-slate-800/40 opacity-75"
+                            : "bg-[#0b0f1d] border-slate-800/80 hover:border-slate-700/80 hover:bg-[#101526]"
+                        }`}
                       >
-                        <label className="flex items-center gap-2.5 cursor-pointer flex-1 min-w-0">
-                          <input
-                            type="checkbox"
-                            checked={st.completed}
-                            onChange={() => handleToggleSubtask(st.id)}
-                            className="w-4 h-4 rounded text-emerald-500 bg-[#1c1f2a] border-slate-700 accent-emerald-500 cursor-pointer"
-                          />
+                        <div
+                          onClick={() => handleToggleSubtask(st.id)}
+                          className="flex items-center gap-2.5 cursor-pointer flex-1 min-w-0 select-none"
+                        >
+                          <div
+                            className={`w-4 h-4 rounded-md flex items-center justify-center shrink-0 transition-all ${
+                              st.completed
+                                ? "bg-emerald-500 border border-emerald-400 text-[#05060f] shadow-sm shadow-emerald-500/20"
+                                : "border border-slate-600 group-hover:border-emerald-400/70 bg-[#14192b]"
+                            }`}
+                          >
+                            {st.completed && <Check className="w-3 h-3 stroke-[3]" />}
+                          </div>
                           <span
-                            className={`text-xs ${
-                              st.completed ? "line-through text-slate-500" : "text-slate-200"
-                            } truncate`}
+                            className={`text-xs leading-relaxed truncate transition-all ${
+                              st.completed
+                                ? "line-through text-slate-500"
+                                : "text-slate-200 group-hover:text-white"
+                            }`}
                           >
                             {st.title}
                           </span>
-                        </label>
+                        </div>
                         <button
+                          type="button"
                           onClick={() => handleRemoveSubtask(st.id)}
-                          className="opacity-0 group-hover:opacity-100 p-1 hover:text-rose-400 text-slate-500 transition-opacity cursor-pointer"
-                          title="Delete item"
+                          className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-rose-500/10 text-slate-500 hover:text-rose-400 transition-all cursor-pointer shrink-0"
+                          title="Delete checklist item"
                         >
-                          <X className="h-3 w-3" />
+                          <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>
                     ))}
 
-                    {/* Add item inline input */}
-                    <div className="flex items-center gap-2 mt-1">
+                    {/* Add item integrated input group */}
+                    <div className="flex items-center gap-1.5 p-1 bg-[#090d19] border border-slate-800/90 rounded-lg focus-within:border-emerald-500/50 focus-within:ring-1 focus-within:ring-emerald-500/20 transition-all mt-1">
+                      <div className="pl-2.5 text-slate-500">
+                        <Plus className="w-3.5 h-3.5" />
+                      </div>
                       <input
                         type="text"
                         value={newSubtaskInput}
@@ -1557,13 +1886,14 @@ export default function TasksPage() {
                             handleAddSubtask();
                           }
                         }}
-                        placeholder="+ Add item..."
-                        className="flex-1 bg-[#0a0e18] border border-slate-800/60 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-emerald-500/40 placeholder:text-slate-500"
+                        placeholder="Add checklist item (press Enter)..."
+                        className="flex-1 bg-transparent border-0 text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none py-1"
                       />
                       <button
                         type="button"
                         onClick={handleAddSubtask}
-                        className="px-3 py-1.5 bg-[#1c1f2a] hover:bg-[#262a35] text-emerald-400 font-semibold rounded-lg text-xs transition-colors cursor-pointer"
+                        disabled={!newSubtaskInput.trim()}
+                        className="px-3 py-1 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-30 disabled:hover:bg-emerald-500 text-[#05060f] font-semibold rounded-md text-xs transition-colors cursor-pointer disabled:cursor-not-allowed shrink-0"
                       >
                         Add
                       </button>
@@ -1645,6 +1975,196 @@ export default function TasksPage() {
               </div>
             </aside>
           </>,
+          document.body
+        )}
+
+      {/* Description Reader Modal */}
+      {mounted &&
+        showDescModal &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[100000] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in"
+            onClick={() => setShowDescModal(false)}
+          >
+            <div
+              className="bg-[#0b0e1b] border border-slate-700/80 rounded-2xl w-full max-w-2xl max-h-[85vh] flex flex-col shadow-2xl shadow-black/95 overflow-hidden relative z-[100001] animate-in fade-in zoom-in-95 duration-150"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Modal Header */}
+              <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800 bg-[#070914]/90">
+                <div className="flex items-center gap-2.5 min-w-0 pr-3">
+                  <div className="p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
+                    <FileText className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-bold text-slate-100 truncate">
+                      {drawerTitle || "Task Description"}
+                    </h3>
+                    <p className="text-[10px] text-slate-400 uppercase tracking-wider font-semibold">
+                      Description Reader
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleCopyDesc}
+                    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 text-xs font-medium transition-colors border border-slate-700/50 cursor-pointer"
+                    title="Copy description to clipboard"
+                  >
+                    {descCopied ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        <span className="text-emerald-400">Copied!</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5 text-slate-400" />
+                        <span>Copy</span>
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowDescModal(false)}
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition-colors cursor-pointer"
+                    title="Close"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Modal Body */}
+              <div className="p-6 overflow-y-auto flex-1 font-mono text-xs sm:text-sm text-slate-200 leading-relaxed whitespace-pre-wrap select-text selection:bg-emerald-500/30 selection:text-emerald-300 bg-[#05070e]/80">
+                {drawerDesc.trim() ? (
+                  drawerDesc
+                ) : (
+                  <span className="text-slate-500 italic font-sans">
+                    No description provided for this task.
+                  </span>
+                )}
+              </div>
+
+              {/* Modal Footer */}
+              <div className="flex items-center justify-between px-5 py-3 border-t border-slate-800 bg-[#070914]/90 text-[11px] text-slate-400">
+                <span>
+                  {drawerDesc
+                    ? `${drawerDesc.length} characters • ${drawerDesc.split("\n").length} lines`
+                    : "Empty description"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowDescModal(false)}
+                  className="px-4 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs transition-colors cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* CREATE NEW PROJECT MODAL */}
+      {mounted &&
+        showNewProjectModal &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[100000] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in"
+            onClick={() => setShowNewProjectModal(false)}
+          >
+            <div
+              className="bg-[#0b0e1b] border border-slate-700/80 rounded-2xl w-full max-w-md flex flex-col shadow-2xl shadow-black/95 overflow-hidden relative z-[100001] animate-in fade-in zoom-in-95 duration-150"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Modal Header */}
+              <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800 bg-[#070914]/90">
+                <div className="flex items-center gap-2.5">
+                  <div className="p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
+                    <FolderPlus className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-100">
+                      Create New Project
+                    </h3>
+                    <p className="text-[10px] text-slate-400 font-medium">
+                      Categorize tasks under dedicated project boards
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowNewProjectModal(false)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition-colors cursor-pointer"
+                  title="Close"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Modal Body */}
+              <div className="p-5 flex flex-col gap-4 bg-[#0a0e18]">
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Project Name
+                  </label>
+                  <input
+                    type="text"
+                    value={newProjectInput}
+                    onChange={(e) => setNewProjectInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleCreateProject();
+                      }
+                    }}
+                    placeholder="e.g. Mobile App, Marketing Campaign, Infrastructure..."
+                    autoFocus
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#141824] border border-slate-700/80 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/30 transition-all font-medium"
+                  />
+                </div>
+
+                {allProjects.length > 0 && (
+                  <div className="flex flex-col gap-2">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                      Existing Projects ({allProjects.length})
+                    </span>
+                    <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto pr-1">
+                      {allProjects.map((p) => (
+                        <span
+                          key={p}
+                          className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-[#141928] text-slate-300 border border-slate-800 flex items-center gap-1"
+                        >
+                          <Folder className="w-2.5 h-2.5 text-emerald-400/80" />
+                          {p}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Modal Footer */}
+              <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-slate-800 bg-[#070914]/90">
+                <button
+                  type="button"
+                  onClick={() => setShowNewProjectModal(false)}
+                  className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCreateProject}
+                  className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold text-xs shadow-sm shadow-emerald-500/20 transition-all cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+                  <span>Create Project</span>
+                </button>
+              </div>
+            </div>
+          </div>,
           document.body
         )}
     </div>

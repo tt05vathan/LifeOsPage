@@ -1,17 +1,18 @@
 import axios from "axios";
 import { useAuthStore } from "../stores/auth";
 
-let API_URL = process.env.NEXT_PUBLIC_API_URL;
+let API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8001";
 
-if (!API_URL && typeof window !== "undefined") {
+if (typeof window !== "undefined") {
   const hostname = window.location.hostname;
   if (hostname && hostname !== "localhost" && hostname !== "127.0.0.1") {
-    API_URL = `http://${hostname}:8000`;
+    API_URL = `http://${hostname}:8001`;
   }
 }
 
-if (!API_URL) {
-  API_URL = "http://localhost:8000";
+// Ensure port 8000 is never targeted (8000 is occupied by WSL relay; FastAPI runs on 8001)
+if (!API_URL || API_URL.includes(":8000")) {
+  API_URL = "http://localhost:8001";
 }
 
 export const api = axios.create({
@@ -27,11 +28,11 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// Global error handler (e.g. redirect to login on 401)
+// Global error handler (e.g. redirect to login on 401 Unauthorized or 403 Forbidden)
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response && error.response.status === 401) {
+    if (error.response && (error.response.status === 401 || error.response.status === 403)) {
       const isAuthRequest = error.config?.url?.endsWith("/auth/login") || error.config?.url?.endsWith("/auth/verify-vault");
       if (!isAuthRequest) {
         useAuthStore.getState().logout();
@@ -179,6 +180,7 @@ export interface Task {
   priority?: string;
   category?: string;
   assignee?: string;
+  project?: string;
   status: string;
   completed: boolean;
   created_at: string;
@@ -187,8 +189,13 @@ export interface Task {
   logs: TaskLog[];
 }
 export const tasksApi = {
-  list: async () => {
-    const res = await api.get<Task[]>("/tasks");
+  list: async (project?: string) => {
+    const params = project && project !== "all" ? { project } : {};
+    const res = await api.get<Task[]>("/tasks", { params });
+    return res.data;
+  },
+  listProjects: async () => {
+    const res = await api.get<string[]>("/tasks/projects");
     return res.data;
   },
   create: async (data: Partial<Task>) => {
