@@ -389,7 +389,9 @@ export default function TasksPage() {
       if (stored) {
         try {
           const parsed = JSON.parse(stored);
-          if (Array.isArray(parsed)) setCustomProjects(parsed);
+          if (Array.isArray(parsed)) {
+            setCustomProjects(parsed.filter((p) => p && p.trim().toLowerCase() !== "general"));
+          }
         } catch (e) {}
       }
     }
@@ -400,7 +402,9 @@ export default function TasksPage() {
     try {
       const list = await tasksApi.listProjects();
       if (list && list.length > 0) {
-        setCustomProjects((prev) => Array.from(new Set([...prev, ...list])));
+        setCustomProjects((prev) =>
+          Array.from(new Set([...prev, ...list])).filter((p) => p && p.trim().toLowerCase() !== "general")
+        );
       }
     } catch (e) {
       // server offline or demo mode
@@ -410,7 +414,7 @@ export default function TasksPage() {
   const allProjects = useMemo(() => {
     const list: string[] = [];
     tasks.forEach((t) => {
-      const p = (t.project || "General").trim();
+      const p = (t.project || "").trim();
       if (p && !list.some((item) => item.toLowerCase() === p.toLowerCase())) {
         list.push(p);
       }
@@ -421,7 +425,8 @@ export default function TasksPage() {
         list.push(trimmed);
       }
     });
-    if (!list.some((item) => item.toLowerCase() === "general")) {
+    // Only default to "General" if absolutely no other projects exist
+    if (list.length === 0) {
       list.push("General");
     }
     return list;
