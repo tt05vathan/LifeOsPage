@@ -3,7 +3,8 @@
 import { useEffect, useState, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { tasksApi, Task, TaskSubtask, TaskActivity } from "../../services/api";
+import { tasksApi, Task, TaskSubtask, TaskActivity, userApi, UserProfile } from "../../services/api";
+import { useAuthStore } from "../../stores/auth";
 import {
   CheckCircle2,
   Circle,
@@ -303,12 +304,17 @@ const INITIAL_DEMO_TASKS: Task[] = [
 ];
 
 export default function TasksPage() {
+  const { name: authName, role: authRole } = useAuthStore();
+  const isAdmin = (authRole || "").toLowerCase() === "admin";
+  const loggedInUser = authName || (isAdmin ? "admin" : "user");
+  const [usersList, setUsersList] = useState<UserProfile[]>([]);
+
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [savingDrawer, setSavingDrawer] = useState(false);
   const [viewMode, setViewMode] = useState<"board" | "list">("board");
-  const [activeScope, setActiveScope] = useState<"all" | "my">("all");
+  const [activeScope, setActiveScope] = useState<"all" | "my">("my");
   const [searchQuery, setSearchQuery] = useState("");
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
@@ -333,10 +339,32 @@ export default function TasksPage() {
   const [drawerPriority, setDrawerPriority] = useState<string>("Medium");
   const [drawerCategory, setDrawerCategory] = useState<string>("ENGINEERING");
   const [drawerProject, setDrawerProject] = useState<string>("General");
-  const [drawerAssignee, setDrawerAssignee] = useState<string>("Admin");
+  const [drawerAssignee, setDrawerAssignee] = useState<string>("");
   const [drawerDueDate, setDrawerDueDate] = useState<string>("");
   const [drawerSubtasks, setDrawerSubtasks] = useState<TaskSubtask[]>([]);
   const [drawerActivity, setDrawerActivity] = useState<TaskActivity[]>([]);
+
+  // Fetch all users for admin dropdown
+  useEffect(() => {
+    if (isAdmin) {
+      userApi.listUsers()
+        .then((users) => {
+          if (users && users.length > 0) {
+            setUsersList(users);
+          }
+        })
+        .catch((err) => {
+          console.warn("Failed to load users list", err);
+        });
+    }
+  }, [isAdmin]);
+
+  // Synchronize drawer assignee with current logged in user
+  useEffect(() => {
+    if (!drawerAssignee && loggedInUser) {
+      setDrawerAssignee(loggedInUser);
+    }
+  }, [loggedInUser, drawerAssignee]);
 
   // Description Reader Modal State
   const [showDescModal, setShowDescModal] = useState(false);
@@ -484,7 +512,7 @@ export default function TasksPage() {
             ...t,
             status,
             category: t.category || "GENERAL",
-            assignee: t.assignee || "Admin",
+            assignee: t.assignee || loggedInUser,
             priority: t.priority || "Medium",
             project: t.project || "General",
             subtasks: t.subtasks || [],
@@ -561,7 +589,7 @@ export default function TasksPage() {
     setDrawerPriority(task.priority || "Medium");
     setDrawerCategory(task.category || "ENGINEERING");
     setDrawerProject(task.project || "General");
-    setDrawerAssignee(task.assignee || "Admin");
+    setDrawerAssignee(task.assignee || loggedInUser);
     setDrawerDueDate(task.due_date || "");
     setDrawerSubtasks(task.subtasks || []);
     setDrawerActivity(task.activity || []);
@@ -578,13 +606,13 @@ export default function TasksPage() {
     setDrawerPriority("Medium");
     setDrawerCategory("ENGINEERING");
     setDrawerProject(selectedProject || "General");
-    setDrawerAssignee("Admin");
+    setDrawerAssignee(loggedInUser);
     setDrawerDueDate(new Date().toISOString().split("T")[0]);
     setDrawerSubtasks([]);
     setDrawerActivity([
       {
         id: `act-${Date.now()}`,
-        user: "admin",
+        user: loggedInUser,
         action: "drafted new task",
         timestamp: "Just now"
       }
@@ -614,7 +642,7 @@ export default function TasksPage() {
           priority: drawerPriority,
           category: drawerCategory,
           project: drawerProject,
-          assignee: drawerAssignee,
+          assignee: drawerAssignee || loggedInUser,
           status: drawerStatus,
           completed: drawerStatus === "done",
           subtasks: formattedSubtasks,
@@ -628,7 +656,7 @@ export default function TasksPage() {
           activity: [
             {
               id: `act-${Date.now()}`,
-              user: "admin",
+              user: loggedInUser,
               action: `created task in ${drawerStatus.toUpperCase()}`,
               timestamp: "Just now",
             },
@@ -653,7 +681,7 @@ export default function TasksPage() {
           priority: drawerPriority,
           category: drawerCategory,
           project: drawerProject,
-          assignee: drawerAssignee,
+          assignee: drawerAssignee || loggedInUser,
           status: drawerStatus,
           completed: isCompleted,
           subtasks: formattedSubtasks,
@@ -697,7 +725,7 @@ export default function TasksPage() {
           const updatedActivity = [
             {
               id: `act-${Date.now()}`,
-              user: "admin",
+              user: loggedInUser,
               action: `moved task to ${nextStatus.replace("_", " ").toUpperCase()}`,
               timestamp: "Just now"
             },
@@ -869,8 +897,23 @@ export default function TasksPage() {
           return false;
         }
         // Scope filter
-        if (activeScope === "my" && task.assignee?.toLowerCase() !== "admin") {
-          return false;
+        if (!isAdmin) {
+          // Regular users (role is user): ONLY see tasks assigned to them
+          const userIdentifier = (loggedInUser || "").toLowerCase();
+          const taskAssignee = (task.assignee || "").toLowerCase();
+          if (taskAssignee !== userIdentifier) {
+            return false;
+          }
+        } else {
+          // Admin:
+          // Toggle controls whether admin sees only admin's assigned tasks ("my") or all tasks ("all")
+          if (activeScope === "my") {
+            const adminIdentifier = (loggedInUser || "admin").toLowerCase();
+            const taskAssignee = (task.assignee || "").toLowerCase();
+            if (taskAssignee !== adminIdentifier && taskAssignee !== "admin") {
+              return false;
+            }
+          }
         }
         // Search query filter
         if (searchQuery.trim()) {
@@ -918,7 +961,7 @@ export default function TasksPage() {
         }
         return (b.created_at || "").localeCompare(a.created_at || "");
       });
-  }, [tasks, selectedProject, activeScope, searchQuery, priorityFilter, categoryFilter, sortBy]);
+  }, [tasks, selectedProject, activeScope, searchQuery, priorityFilter, categoryFilter, sortBy, isAdmin, loggedInUser]);
 
   // Telemetry Matrix Calculations
   const telemetry = useMemo(() => {
@@ -1138,28 +1181,41 @@ export default function TasksPage() {
             {/* Left Filter Cluster */}
             <div className="flex flex-wrap items-center gap-2">
               {/* Scope Pill */}
-              <div className="flex items-center p-0.5 rounded-lg bg-[#0a0e18] border border-slate-800/60">
-                <button
-                  onClick={() => setActiveScope("my")}
-                  className={`px-2.5 py-1 rounded text-xs font-semibold transition-all ${
-                    activeScope === "my"
-                      ? "bg-[#262a35] text-slate-100 shadow-sm"
-                      : "text-slate-400 hover:text-slate-200"
-                  }`}
-                >
-                  My Tasks
-                </button>
-                <button
-                  onClick={() => setActiveScope("all")}
-                  className={`px-2.5 py-1 rounded text-xs font-semibold transition-all ${
-                    activeScope === "all"
-                      ? "bg-[#262a35] text-slate-100 shadow-sm"
-                      : "text-slate-400 hover:text-slate-200"
-                  }`}
-                >
-                  All Tasks
-                </button>
-              </div>
+              {isAdmin ? (
+                <div className="flex items-center p-0.5 rounded-lg bg-[#0a0e18] border border-slate-800/60 shadow-sm">
+                  <button
+                    type="button"
+                    onClick={() => setActiveScope("my")}
+                    className={`px-2.5 py-1 rounded text-xs font-semibold transition-all flex items-center gap-1.5 ${
+                      activeScope === "my"
+                        ? "bg-[#262a35] text-slate-100 shadow-sm"
+                        : "text-slate-400 hover:text-slate-200"
+                    }`}
+                    title="Show tasks assigned to me"
+                  >
+                    <User className="h-3 w-3" />
+                    <span>My Tasks</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveScope("all")}
+                    className={`px-2.5 py-1 rounded text-xs font-semibold transition-all flex items-center gap-1.5 ${
+                      activeScope === "all"
+                        ? "bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 shadow-sm"
+                        : "text-slate-400 hover:text-slate-200"
+                    }`}
+                    title="Admin Toggle: Show all tasks across all users"
+                  >
+                    <SlidersHorizontal className="h-3 w-3" />
+                    <span>All Tasks</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0a0e18] border border-slate-800/60 text-xs font-medium text-slate-300">
+                  <User className="h-3 w-3 text-emerald-400" />
+                  <span>My Assigned Tasks</span>
+                </div>
+              )}
 
               {/* Quick Search Input */}
               <div className="relative flex items-center">
@@ -1391,9 +1447,9 @@ export default function TasksPage() {
                             <div className="flex items-center gap-1.5">
                               <div
                                 className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center text-[9px] font-bold"
-                                title={`Assignee: ${task.assignee || "Admin"}`}
+                                title={`Assign to: ${task.assignee || loggedInUser}`}
                               >
-                                {(task.assignee || "A").slice(0, 2).toUpperCase()}
+                                {(task.assignee || loggedInUser || "A").slice(0, 2).toUpperCase()}
                               </div>
                             </div>
                           </div>
@@ -1440,7 +1496,7 @@ export default function TasksPage() {
                   <th className="py-3 px-4">Category</th>
                   <th className="py-3 px-4">Subtasks</th>
                   <th className="py-3 px-4">Due Date</th>
-                  <th className="py-3 px-4">Assignee</th>
+                  <th className="py-3 px-4">Assign To</th>
                   <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
@@ -1519,10 +1575,10 @@ export default function TasksPage() {
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-1.5">
                           <div className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center text-[10px] font-bold">
-                            {(task.assignee || "A").slice(0, 2).toUpperCase()}
+                            {(task.assignee || loggedInUser || "A").slice(0, 2).toUpperCase()}
                           </div>
                           <span className="text-slate-300 text-[11px]">
-                            {task.assignee || "Admin"}
+                            {task.assignee || loggedInUser}
                           </span>
                         </div>
                       </td>
@@ -1628,7 +1684,7 @@ export default function TasksPage() {
                     className="w-full text-base sm:text-lg font-bold text-slate-100 bg-transparent border-b border-transparent hover:border-slate-700 focus:border-emerald-500 focus:outline-none transition-colors py-1"
                   />
                   <div className="text-[11px] text-slate-400">
-                    Created by <strong className="text-slate-200">admin</strong> · Sprint 42
+                    Created by <strong className="text-slate-200">{loggedInUser}</strong> · Sprint 42
                   </div>
                 </div>
 
@@ -1720,21 +1776,56 @@ export default function TasksPage() {
                     </div>
                   </div>
 
-                  {/* Assignee */}
+                  {/* Assign To */}
                   <div className="flex flex-col gap-1">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      ASSIGNEE
+                      ASSIGN TO
                     </span>
                     <div className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-[#1c1f2a] border border-slate-700/50">
-                      <div className="w-5 h-5 rounded-full bg-emerald-500 text-[#05060f] flex items-center justify-center font-bold text-[10px]">
-                        {(drawerAssignee || "A").slice(0, 1).toUpperCase()}
+                      <div className="w-5 h-5 rounded-full bg-emerald-500 text-[#05060f] flex items-center justify-center font-bold text-[10px] shrink-0">
+                        {(drawerAssignee || loggedInUser || "U").slice(0, 1).toUpperCase()}
                       </div>
-                      <input
-                        type="text"
-                        value={drawerAssignee}
-                        onChange={(e) => setDrawerAssignee(e.target.value)}
-                        className="bg-transparent text-xs text-slate-200 focus:outline-none w-full font-medium"
-                      />
+                      {isAdmin ? (
+                        <div className="relative w-full">
+                          <select
+                            value={drawerAssignee || loggedInUser}
+                            onChange={(e) => setDrawerAssignee(e.target.value)}
+                            className="bg-transparent text-xs text-slate-200 focus:outline-none w-full font-medium cursor-pointer appearance-none pr-6"
+                          >
+                            {/* If drawerAssignee is set and not found in usersList, keep it as an option */}
+                            {drawerAssignee &&
+                              !usersList.some((u) => u.name?.toLowerCase() === drawerAssignee.toLowerCase()) && (
+                                <option value={drawerAssignee} className="bg-[#1c1f2a] text-slate-200">
+                                  {drawerAssignee}
+                                </option>
+                              )}
+                            {usersList.length > 0 ? (
+                              usersList.map((u) => (
+                                <option key={u.id} value={u.name} className="bg-[#1c1f2a] text-slate-200">
+                                  {u.name} ({u.role})
+                                </option>
+                              ))
+                            ) : (
+                              <>
+                                <option value={loggedInUser} className="bg-[#1c1f2a] text-slate-200">
+                                  {loggedInUser}
+                                </option>
+                                <option value="admin" className="bg-[#1c1f2a] text-slate-200">
+                                  admin (admin)
+                                </option>
+                                <option value="user" className="bg-[#1c1f2a] text-slate-200">
+                                  user (user)
+                                </option>
+                              </>
+                            )}
+                          </select>
+                          <ChevronDown className="h-3 w-3 text-slate-400 absolute right-1 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        </div>
+                      ) : (
+                        <span className="text-xs text-slate-200 font-medium py-0.5 truncate">
+                          {drawerAssignee || loggedInUser}
+                        </span>
+                      )}
                     </div>
                   </div>
 

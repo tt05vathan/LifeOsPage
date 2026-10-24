@@ -29,8 +29,6 @@ export default function AcademyLayout({
     if (mounted) {
       if (!token) {
         router.push("/login");
-      } else if (role === "user") {
-        router.push("/expenses");
       }
     }
   }, [mounted, token, role, router]);

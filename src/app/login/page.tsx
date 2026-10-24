@@ -17,11 +17,7 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (token) {
-      if (userRole === "user") {
-        router.push("/expenses");
-      } else {
-        router.push("/dashboard");
-      }
+      router.push("/dashboard");
     }
   }, [token, userRole, router]);
 
@@ -34,11 +30,7 @@ export default function LoginPage() {
       const data = await authApi.login(name, password);
       setAuth(data.access_token, data.role, data.name);
       toast.success(`Welcome back, ${data.name || name}!`);
-      if (data.role === "user") {
-        router.push("/expenses");
-      } else {
-        router.push("/dashboard");
-      }
+      router.push("/dashboard");
     } catch (err: any) {
       let errMsg = "An unexpected error occurred. Please try again.";
       if (err.response) {

@@ -98,6 +98,17 @@ export const userApi = {
     const res = await api.put<UserProfile>("/users/me", data);
     return res.data;
   },
+  listUsers: async () => {
+    const res = await api.get<UserProfile[]>("/users");
+    return res.data;
+  },
+  createUser: async (data: { name: string; password: string; email?: string; role?: string; avatar_url?: string }) => {
+    const res = await api.post<UserProfile>("/users", data);
+    return res.data;
+  },
+  deleteUser: async (userId: string) => {
+    await api.delete(`/users/${userId}`);
+  },
 };
 
 // Notes & Knowledge APIs

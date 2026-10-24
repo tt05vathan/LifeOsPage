@@ -29,8 +29,8 @@ export default function DashboardLayout({
     if (mounted) {
       if (!token) {
         router.push("/login");
-      } else if (role === "user" && !pathname.startsWith("/expenses") && !pathname.startsWith("/notes")) {
-        router.push("/expenses");
+      } else if (role === "user" && (pathname.startsWith("/expenses") || pathname.startsWith("/calculations"))) {
+        router.push("/dashboard");
       }
     }
   }, [mounted, token, role, pathname, router]);

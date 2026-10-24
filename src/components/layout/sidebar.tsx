@@ -131,7 +131,7 @@ export default function Sidebar({ isCollapsed = false, onToggle }: SidebarProps)
         {menuItems
           .filter((item) => {
             if (role === "user") {
-              return item.href === "/expenses" || item.href === "/notes";
+              return item.href !== "/expenses" && item.href !== "/calculations";
             }
             return true;
           })
