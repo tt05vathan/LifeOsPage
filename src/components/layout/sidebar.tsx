@@ -21,7 +21,8 @@ import {
   X,
   CreditCard,
   GraduationCap,
-  Calculator
+  Calculator,
+  FlaskConical
 } from "lucide-react";
 
 const menuItems = [
@@ -30,6 +31,7 @@ const menuItems = [
   { href: "/calculations", label: "Calculations", icon: Calculator, color: "text-blue-400" },
   { href: "/notes", label: "Notes", icon: BookOpen, color: "text-cyan-400" },
   { href: "/tasks", label: "Tasks", icon: CheckSquare, color: "text-amber-400" },
+  { href: "/testing", label: "Testing", icon: FlaskConical, color: "text-emerald-400" },
   { href: "/calendar", label: "Calendar", icon: Calendar, color: "text-indigo-400" },
   { href: "/journal", label: "Journal", icon: BookMarked, color: "text-pink-400" },
   { href: "/expenses", label: "Room Expenses", icon: CreditCard, color: "text-emerald-400" },

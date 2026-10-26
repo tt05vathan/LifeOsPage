@@ -685,5 +685,90 @@ export const calculationsApi = {
   },
 };
 
+// Testing APIs
+export interface TestCaseStep {
+  id?: string;
+  test_case_id?: string;
+  title: string;
+  expected_result?: string;
+  completed: boolean;
+  position?: number;
+}
+
+export interface TestRecord {
+  id: string;
+  test_case_id: string;
+  user_id?: string;
+  tester_name?: string;
+  status: "passed" | "failed" | "blocked" | "skipped" | string;
+  environment?: string;
+  version?: string;
+  notes?: string;
+  defects_url?: string;
+  duration?: string;
+  executed_at: string;
+}
+
+export interface TestCase {
+  id: string;
+  user_id?: string;
+  project: string;
+  title: string;
+  description?: string;
+  priority?: "Low" | "Medium" | "High" | "Critical" | string;
+  category?: string;
+  status: "draft" | "active" | "passed" | "failed" | "blocked" | string;
+  assignee?: string;
+  created_at: string;
+  updated_at?: string;
+  steps: TestCaseStep[];
+  records: TestRecord[];
+}
+
+export const testingApi = {
+  listProjects: async () => {
+    const res = await api.get<string[]>("/testing/projects");
+    return res.data;
+  },
+  list: async (params?: { project?: string; status?: string; search?: string }) => {
+    const res = await api.get<TestCase[]>("/testing/test-cases", { params });
+    return res.data;
+  },
+  get: async (id: string) => {
+    const res = await api.get<TestCase>(`/testing/test-cases/${id}`);
+    return res.data;
+  },
+  create: async (data: Partial<TestCase>) => {
+    const res = await api.post<TestCase>("/testing/test-cases", data);
+    return res.data;
+  },
+  update: async (id: string, data: Partial<TestCase>) => {
+    const res = await api.put<TestCase>(`/testing/test-cases/${id}`, data);
+    return res.data;
+  },
+  delete: async (id: string) => {
+    await api.delete(`/testing/test-cases/${id}`);
+  },
+  createStep: async (testCaseId: string, data: Partial<TestCaseStep>) => {
+    const res = await api.post<TestCaseStep>(`/testing/test-cases/${testCaseId}/steps`, data);
+    return res.data;
+  },
+  updateStep: async (testCaseId: string, stepId: string, data: Partial<TestCaseStep>) => {
+    const res = await api.put<TestCaseStep>(`/testing/test-cases/${testCaseId}/steps/${stepId}`, data);
+    return res.data;
+  },
+  deleteStep: async (testCaseId: string, stepId: string) => {
+    await api.delete(`/testing/test-cases/${testCaseId}/steps/${stepId}`);
+  },
+  createRecord: async (testCaseId: string, data: Partial<TestRecord>) => {
+    const res = await api.post<TestRecord>(`/testing/test-cases/${testCaseId}/records`, data);
+    return res.data;
+  },
+  deleteRecord: async (testCaseId: string, recordId: string) => {
+    await api.delete(`/testing/test-cases/${testCaseId}/records/${recordId}`);
+  },
+};
+
+
 
 
