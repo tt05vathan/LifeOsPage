@@ -442,7 +442,7 @@ export default function NotesPage() {
           </div>
 
           {/* Filters Bar */}
-          <div className="p-3 border-b border-slate-800/60 bg-slate-950/10 space-y-2.5 shrink-0">
+          <div className="p-3 border-b border-slate-800/60 bg-slate-950/10 shrink-0">
             {/* Category Toggle: All / Personal / Work */}
             <div className="flex bg-slate-950/60 p-0.5 border border-slate-800/60 rounded-xl">
               <button
@@ -478,88 +478,6 @@ export default function NotesPage() {
               >
                 Work
               </button>
-            </div>
-
-            {/* Collection Dropdown - 'All' option removed, 1st collection selected by default */}
-            <div className="space-y-1">
-              <div className="flex items-center justify-between text-[9px] font-bold uppercase tracking-wider text-slate-400">
-                <span className="flex items-center gap-1">
-                  <Folder className="h-2.5 w-2.5 text-cyan-400" />
-                  <span>Collection</span>
-                </span>
-                <span className="text-slate-500 font-normal">{collections.length} available</span>
-              </div>
-              <select
-                value={collectionFilter}
-                onChange={(e) => setCollectionFilter(e.target.value)}
-                className="w-full bg-[#05060f]/90 text-slate-300 text-[10px] uppercase font-bold tracking-wider px-2 py-1.5 rounded-xl border border-slate-800/80 focus:outline-none focus:border-emerald-500/40 cursor-pointer"
-              >
-                {collections.map((col) => (
-                  <option key={col} value={col}>
-                    {col}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Date Filter: Today (default) / All / Custom Date Picker */}
-            <div className="space-y-1.5 pt-2 border-t border-slate-800/40">
-              <div className="flex items-center justify-between text-[9px] font-bold uppercase tracking-wider text-slate-400">
-                <span className="flex items-center gap-1">
-                  <Calendar className="h-2.5 w-2.5 text-emerald-400" />
-                  <span>Date</span>
-                </span>
-                <span className="text-[9px] font-semibold text-emerald-400">
-                  {dateFilterMode === "today" ? "Today" : dateFilterMode === "all" ? "All Dates" : selectedDate}
-                </span>
-              </div>
-
-              <div className="flex bg-slate-950/60 p-0.5 border border-slate-800/60 rounded-xl">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDateFilterMode("today");
-                    setSelectedDate(getTodayDateString());
-                  }}
-                  className={`flex-1 py-1 rounded-lg text-[9px] font-bold uppercase tracking-wider transition-all ${
-                    dateFilterMode === "today"
-                      ? "bg-slate-900 text-emerald-400 border border-slate-800 shadow-sm"
-                      : "text-slate-450 hover:text-slate-200 border border-transparent"
-                  }`}
-                >
-                  Today
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDateFilterMode("all");
-                  }}
-                  className={`flex-1 py-1 rounded-lg text-[9px] font-bold uppercase tracking-wider transition-all ${
-                    dateFilterMode === "all"
-                      ? "bg-slate-900 text-emerald-400 border border-slate-800 shadow-sm"
-                      : "text-slate-450 hover:text-slate-200 border border-transparent"
-                  }`}
-                >
-                  All
-                </button>
-              </div>
-
-              <input
-                type="date"
-                value={selectedDate}
-                onChange={(e) => {
-                  if (e.target.value) {
-                    setSelectedDate(e.target.value);
-                    setDateFilterMode(e.target.value === getTodayDateString() ? "today" : "custom");
-                  }
-                }}
-                className={`w-full bg-[#05060f]/90 text-slate-300 text-[10px] font-medium px-2 py-1 rounded-xl border transition-all cursor-pointer ${
-                  dateFilterMode === "custom"
-                    ? "border-emerald-500/50 text-emerald-300 ring-1 ring-emerald-500/20"
-                    : "border-slate-800/80 focus:border-emerald-500/40"
-                }`}
-                title="Select specific date"
-              />
             </div>
           </div>
 
@@ -648,8 +566,9 @@ export default function NotesPage() {
             <div className="flex flex-col flex-1 overflow-hidden">
 
               {/* Toolbar */}
-              <div className="p-4 border-b border-slate-800/60 flex justify-between items-center bg-slate-950/20 shrink-0">
-                <div className="flex gap-1.5 bg-slate-950/40 p-1 border border-slate-800/60 rounded-xl">
+              <div className="p-3 md:p-4 border-b border-slate-800/60 flex flex-wrap justify-between items-center gap-2.5 bg-slate-950/20 shrink-0">
+                {/* Left: View Mode Switches */}
+                <div className="flex gap-1.5 bg-slate-950/40 p-1 border border-slate-800/60 rounded-xl shrink-0">
                   <button
                     onClick={() => setViewMode("edit")}
                     className={`px-3.5 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all ${
@@ -683,7 +602,81 @@ export default function NotesPage() {
                   </button>
                 </div>
 
-                <div className="flex gap-2">
+                {/* Right: Collection Filter + Date Filter + Delete + Save Changes */}
+                <div className="flex flex-wrap items-center gap-2">
+                  {/* Collection Filter */}
+                  <div className="flex items-center gap-1.5 bg-slate-950/60 border border-slate-800/80 rounded-xl px-2.5 py-1.5 shadow-sm">
+                    <Folder className="h-3.5 w-3.5 text-cyan-400 shrink-0" />
+                    <select
+                      value={collectionFilter}
+                      onChange={(e) => setCollectionFilter(e.target.value)}
+                      className="bg-transparent text-slate-300 text-[10px] uppercase font-bold tracking-wider focus:outline-none cursor-pointer pr-1"
+                      title="Filter notes by collection"
+                    >
+                      {collections.map((col) => (
+                        <option key={col} value={col} className="bg-slate-950 text-slate-200">
+                          {col}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Date Filter */}
+                  <div className="flex items-center gap-1.5 bg-slate-950/60 border border-slate-800/80 rounded-xl p-1 shadow-sm">
+                    <div className="flex bg-slate-900/90 rounded-lg p-0.5 border border-slate-800/60">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDateFilterMode("today");
+                          setSelectedDate(getTodayDateString());
+                        }}
+                        className={`px-2 py-1 rounded-md text-[9px] font-bold uppercase tracking-wider transition-all ${
+                          dateFilterMode === "today"
+                            ? "bg-slate-800 text-emerald-400 border border-slate-700 shadow-sm"
+                            : "text-slate-450 hover:text-slate-200 border border-transparent"
+                        }`}
+                        title="Filter notes updated today"
+                      >
+                        Today
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDateFilterMode("all");
+                        }}
+                        className={`px-2 py-1 rounded-md text-[9px] font-bold uppercase tracking-wider transition-all ${
+                          dateFilterMode === "all"
+                            ? "bg-slate-800 text-emerald-400 border border-slate-700 shadow-sm"
+                            : "text-slate-450 hover:text-slate-200 border border-transparent"
+                        }`}
+                        title="Show notes from all dates"
+                      >
+                        All
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-1 pl-0.5">
+                      <Calendar className="h-3 w-3 text-emerald-400 shrink-0" />
+                      <input
+                        type="date"
+                        value={selectedDate}
+                        onChange={(e) => {
+                          if (e.target.value) {
+                            setSelectedDate(e.target.value);
+                            setDateFilterMode(e.target.value === getTodayDateString() ? "today" : "custom");
+                          }
+                        }}
+                        className={`bg-slate-900/90 text-slate-300 text-[10px] font-medium px-2 py-1 rounded-lg border transition-all cursor-pointer ${
+                          dateFilterMode === "custom"
+                            ? "border-emerald-500/50 text-emerald-300 ring-1 ring-emerald-500/20"
+                            : "border-slate-800 hover:border-slate-700 focus:border-emerald-500/40"
+                        }`}
+                        title="Pick a custom date"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Delete Button */}
                   {selectedNote && (
                     <button
                       onClick={() => handleDelete(selectedNote.id)}
@@ -698,6 +691,8 @@ export default function NotesPage() {
                       )}
                     </button>
                   )}
+
+                  {/* Save Changes Button */}
                   <button
                     onClick={handleSave}
                     disabled={savingNote}
