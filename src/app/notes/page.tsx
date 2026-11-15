@@ -20,6 +20,8 @@ import {
   Folder,
   Sparkles,
   ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
   Maximize2,
   X,
   Loader2,
@@ -69,6 +71,7 @@ export default function NotesPage() {
   const [savingNote, setSavingNote] = useState(false);
   const [contentLoading, setContentLoading] = useState(false);
   const activeNoteIdRef = useRef<string | null>(null);
+  const fullScreenContainerRef = useRef<HTMLDivElement | null>(null);
   const [importingMarkdown, setImportingMarkdown] = useState(false);
   const [pendingNoteIds, setPendingNoteIds] = useState<Set<string>>(new Set());
 
@@ -174,23 +177,6 @@ export default function NotesPage() {
     };
   }, [isFullScreen]);
 
-  // Global key listener for Esc and Ctrl+S
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && isFullScreen) {
-        setIsFullScreen(false);
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key === "s") {
-        e.preventDefault();
-        handleSave();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [isFullScreen, title, content, category, collection, tags, selectedNote]);
-
   async function selectNote(note: NoteListItem) {
     activeNoteIdRef.current = note.id;
     setSelectedNote(note);
@@ -229,6 +215,61 @@ export default function NotesPage() {
       }
     }
   }
+
+  const filteredNotes = notes.filter((note) => {
+    if (categoryFilter !== "All" && note.category !== categoryFilter) {
+      return false;
+    }
+    return true;
+  });
+
+  const currentNoteIndex = selectedNote
+    ? filteredNotes.findIndex((n) => n.id === selectedNote.id)
+    : -1;
+  const hasPreviousNote = currentNoteIndex > 0;
+  const hasNextNote = currentNoteIndex !== -1 && currentNoteIndex < filteredNotes.length - 1;
+  const previousNote = hasPreviousNote ? filteredNotes[currentNoteIndex - 1] : null;
+  const nextNote = hasNextNote ? filteredNotes[currentNoteIndex + 1] : null;
+
+  function handleNavigatePrevious() {
+    if (previousNote) {
+      fullScreenContainerRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+      selectNote(previousNote);
+    }
+  }
+
+  function handleNavigateNext() {
+    if (nextNote) {
+      fullScreenContainerRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+      selectNote(nextNote);
+    }
+  }
+
+  // Global key listener for Esc, Ctrl+S, and Left/Right Arrow navigation in reading mode
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && isFullScreen) {
+        setIsFullScreen(false);
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key === "s") {
+        e.preventDefault();
+        handleSave();
+      }
+      if (isFullScreen && !contentLoading) {
+        if (e.key === "ArrowLeft" && hasPreviousNote) {
+          e.preventDefault();
+          handleNavigatePrevious();
+        } else if (e.key === "ArrowRight" && hasNextNote) {
+          e.preventDefault();
+          handleNavigateNext();
+        }
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isFullScreen, title, content, category, collection, tags, selectedNote, hasPreviousNote, hasNextNote, contentLoading, previousNote, nextNote]);
 
   async function handleSave() {
     if (!title.trim() || !content.trim()) return;
@@ -405,13 +446,6 @@ export default function NotesPage() {
   }
 
   const tagList = tags.split(",").map(t => t.trim()).filter(Boolean);
-
-  const filteredNotes = notes.filter((note) => {
-    if (categoryFilter !== "All" && note.category !== categoryFilter) {
-      return false;
-    }
-    return true;
-  });
 
   if (loading && notes.length === 0) {
     return <PageLoading message="Loading workspace notes…" />;
@@ -866,18 +900,62 @@ export default function NotesPage() {
           `fixed inset-0` always measures against the real viewport,
           regardless of any transformed/animated ancestor up the tree. */}
       {isFullScreen && mounted && createPortal(
-        <div className="fixed inset-0 z-[999] bg-[#05060f] h-screen w-screen overflow-y-auto custom-scrollbar">
-          <div className="max-w-4xl mx-auto w-full px-6 md:px-0 py-16 md:py-24">
+        <div 
+          ref={fullScreenContainerRef}
+          className="fixed inset-0 z-[999] bg-[#05060f] h-screen w-screen overflow-y-auto custom-scrollbar"
+        >
+          {/* Note Counter Indicator (Centered Top) */}
+          {filteredNotes.length > 0 && (
+            <div className="fixed top-6 left-1/2 -translate-x-1/2 px-3.5 py-1.5 bg-slate-950/85 border border-slate-800 rounded-full text-[10px] font-bold uppercase tracking-wider text-slate-400 backdrop-blur-md z-[1000] flex items-center gap-2 shadow-xl">
+              <span className="text-emerald-400">{currentNoteIndex + 1}</span>
+              <span>of</span>
+              <span>{filteredNotes.length}</span>
+            </div>
+          )}
 
-            {/* Minimal close control */}
-            <button
-              onClick={() => setIsFullScreen(false)}
-              type="button"
-              className="fixed top-6 right-6 p-2.5 bg-slate-950/80 border border-slate-800 hover:border-slate-700 text-slate-400 hover:text-slate-100 rounded-xl transition-all active:scale-95 z-[1000] backdrop-blur-md"
-              title="Exit Reading Mode (Esc)"
-            >
-              <X className="h-4.5 w-4.5" />
-            </button>
+          {/* Minimal close control */}
+          <button
+            onClick={() => setIsFullScreen(false)}
+            type="button"
+            className="fixed top-6 right-6 p-2.5 bg-slate-950/80 border border-slate-800 hover:border-slate-700 text-slate-400 hover:text-slate-100 rounded-xl transition-all active:scale-95 z-[1000] backdrop-blur-md"
+            title="Exit Reading Mode (Esc)"
+          >
+            <X className="h-4.5 w-4.5" />
+          </button>
+
+          {/* Left Navigation Button */}
+          <button
+            onClick={handleNavigatePrevious}
+            disabled={!hasPreviousNote || contentLoading}
+            type="button"
+            className={`fixed left-3 sm:left-6 md:left-10 top-1/2 -translate-y-1/2 p-3 sm:p-3.5 bg-slate-950/85 border border-slate-800 text-slate-300 rounded-2xl transition-all shadow-2xl backdrop-blur-md z-[1000] flex items-center justify-center group ${
+              !hasPreviousNote || contentLoading
+                ? "opacity-20 cursor-not-allowed pointer-events-none"
+                : "hover:border-emerald-500/40 hover:text-emerald-400 hover:bg-slate-900/90 active:scale-95 cursor-pointer"
+            }`}
+            title={previousNote ? `Previous: ${previousNote.title}` : "No previous note"}
+            aria-label="Previous note"
+          >
+            <ChevronLeft className="h-5 w-5 sm:h-6 sm:w-6 transition-transform group-hover:-translate-x-0.5" />
+          </button>
+
+          {/* Right Navigation Button */}
+          <button
+            onClick={handleNavigateNext}
+            disabled={!hasNextNote || contentLoading}
+            type="button"
+            className={`fixed right-3 sm:right-6 md:right-10 top-1/2 -translate-y-1/2 p-3 sm:p-3.5 bg-slate-950/85 border border-slate-800 text-slate-300 rounded-2xl transition-all shadow-2xl backdrop-blur-md z-[1000] flex items-center justify-center group ${
+              !hasNextNote || contentLoading
+                ? "opacity-20 cursor-not-allowed pointer-events-none"
+                : "hover:border-emerald-500/40 hover:text-emerald-400 hover:bg-slate-900/90 active:scale-95 cursor-pointer"
+            }`}
+            title={nextNote ? `Next: ${nextNote.title}` : "No next note"}
+            aria-label="Next note"
+          >
+            <ChevronRight className="h-5 w-5 sm:h-6 sm:w-6 transition-transform group-hover:translate-x-0.5" />
+          </button>
+
+          <div className="max-w-4xl mx-auto w-full px-16 sm:px-20 md:px-12 py-16 md:py-24">
 
             {/* Document meta */}
             <div className="mb-10">
@@ -918,9 +996,12 @@ export default function NotesPage() {
             </div>
 
             {/* Quiet footer hint */}
-            <div className="mt-16 pt-6 border-t border-slate-800/40 flex items-center justify-center gap-2 text-slate-600 text-[10px] uppercase tracking-widest font-bold">
-              <Sparkles className="h-3 w-3" />
-              <span>Press Esc to exit reading mode</span>
+            <div className="mt-16 pt-6 border-t border-slate-800/40 flex items-center justify-center gap-4 text-slate-600 text-[10px] uppercase tracking-widest font-bold">
+              <span className="flex items-center gap-1">
+                <ChevronLeft className="h-3 w-3" /> Prev / Next <ChevronRight className="h-3 w-3" />
+              </span>
+              <span>•</span>
+              <span>Press Esc to exit</span>
             </div>
           </div>
         </div>,
