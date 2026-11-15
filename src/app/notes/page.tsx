@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { notesApi, Note } from "../../services/api";
+import { notesApi, Note, NoteListItem } from "../../services/api";
 import { downloadTextFile } from "../../lib/download";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -36,8 +36,8 @@ function getTodayDateString(): string {
 import { toast, confirmAction, getErrorMessage, PageLoading, ErrorState } from "../../components/ui/feedback";
 
 export default function NotesPage() {
-  const [notes, setNotes] = useState<Note[]>([]);
-  const [selectedNote, setSelectedNote] = useState<Note | null>(null);
+  const [notes, setNotes] = useState<NoteListItem[]>([]);
+  const [selectedNote, setSelectedNote] = useState<Note | NoteListItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [title, setTitle] = useState("");
@@ -67,6 +67,8 @@ export default function NotesPage() {
   const [mounted, setMounted] = useState(false);
 
   const [savingNote, setSavingNote] = useState(false);
+  const [contentLoading, setContentLoading] = useState(false);
+  const activeNoteIdRef = useRef<string | null>(null);
   const [importingMarkdown, setImportingMarkdown] = useState(false);
   const [pendingNoteIds, setPendingNoteIds] = useState<Set<string>>(new Set());
 
@@ -189,19 +191,48 @@ export default function NotesPage() {
     };
   }, [isFullScreen, title, content, category, collection, tags, selectedNote]);
 
-  function selectNote(note: Note) {
+  async function selectNote(note: NoteListItem) {
+    activeNoteIdRef.current = note.id;
     setSelectedNote(note);
     setTitle(note.title);
-    setContent(note.content);
     setCategory(note.category || "Personal");
     setCollection(note.collection_name || collectionFilter || "wow");
     setTags(note.tags?.join(", ") || "");
     setIsEditing(false);
+
+    // If note already has content in memory, populate it immediately
+    if (typeof note.content === "string") {
+      setContent(note.content);
+    } else {
+      setContent("");
+    }
+
+    // Call detail endpoint to fetch note content
+    setContentLoading(true);
+    try {
+      const fullNote = await notesApi.get(note.id);
+      if (activeNoteIdRef.current === note.id) {
+        setContent(fullNote.content || "");
+        setSelectedNote(fullNote);
+        setNotes((prev) =>
+          prev.map((n) => (n.id === note.id ? { ...n, content: fullNote.content } : n))
+        );
+      }
+    } catch (err) {
+      console.error("Failed to load note content", err);
+      if (activeNoteIdRef.current === note.id) {
+        toast.error(getErrorMessage(err, "Failed to load note content"));
+      }
+    } finally {
+      if (activeNoteIdRef.current === note.id) {
+        setContentLoading(false);
+      }
+    }
   }
 
   async function handleSave() {
     if (!title.trim() || !content.trim()) return;
-    if (savingNote) return;
+    if (savingNote || contentLoading) return;
 
     const noteData = {
       title,
@@ -220,6 +251,7 @@ export default function NotesPage() {
           return next.sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime());
         });
         setSelectedNote(updated);
+        setContent(updated.content || "");
         toast.success("Note updated successfully");
       } else {
         const created = await notesApi.create(noteData);
@@ -228,6 +260,9 @@ export default function NotesPage() {
         }
         setNotes((prev) => [created, ...prev].sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime()));
         setSelectedNote(created);
+        setTitle(created.title);
+        setContent(created.content || "");
+        activeNoteIdRef.current = created.id;
         toast.success("Note created successfully");
       }
       setIsEditing(false);
@@ -276,7 +311,7 @@ export default function NotesPage() {
     }
   }
 
-  async function toggleFavorite(note: Note) {
+  async function toggleFavorite(note: NoteListItem) {
     if (pendingNoteIds.has(note.id)) return;
     setPendingNoteIds((prev) => {
       const next = new Set(prev);
@@ -304,6 +339,8 @@ export default function NotesPage() {
   }
 
   function handleCreateNew() {
+    activeNoteIdRef.current = null;
+    setContentLoading(false);
     setSelectedNote(null);
     setTitle("Untitled Note");
     setContent("");
@@ -425,7 +462,7 @@ export default function NotesPage() {
               </button>
                 <button
                   onClick={handleDownloadMarkdown}
-                  disabled={!content.trim()}
+                  disabled={!content.trim() || contentLoading}
                   className="p-2 bg-slate-900 border border-slate-800 hover:border-emerald-500/20 text-slate-400 hover:text-emerald-400 rounded-xl transition-all disabled:opacity-40 disabled:cursor-not-allowed"
                   title="Download Markdown"
                 >
@@ -511,7 +548,11 @@ export default function NotesPage() {
                 </div>
                 
                 <p className="text-[10px] text-slate-500 truncate mt-1">
-                  {note.content ? note.content.replace(/[#*`]/g, '') : "Empty document..."}
+                  {note.content 
+                    ? note.content.replace(/[#*`]/g, '') 
+                    : (selectedNote?.id === note.id && contentLoading 
+                        ? "Loading content..." 
+                        : (note.tags && note.tags.length > 0 ? note.tags.join(", ") : "Click to view note"))}
                 </p>
                 
                 <div className="flex flex-wrap gap-1.5 items-center mt-3">
@@ -695,7 +736,7 @@ export default function NotesPage() {
                   {/* Save Changes Button */}
                   <button
                     onClick={handleSave}
-                    disabled={savingNote}
+                    disabled={savingNote || contentLoading}
                     className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl transition-all flex items-center gap-1.5 text-xs uppercase tracking-wider shadow-md shadow-emerald-500/10 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
                   >
                     {savingNote ? (
@@ -792,8 +833,13 @@ export default function NotesPage() {
                 )}
 
                 {/* Editing Box */}
-                <div className="flex-1 overflow-hidden flex border border-slate-800/80 rounded-xl bg-slate-950/40 shadow-inner">
-                  {viewMode === "edit" ? (
+                <div className="flex-1 overflow-hidden flex border border-slate-800/80 rounded-xl bg-slate-950/40 shadow-inner relative">
+                  {contentLoading ? (
+                    <div className="w-full h-full flex flex-col items-center justify-center gap-3 text-slate-400">
+                      <Loader2 className="h-6 w-6 animate-spin text-emerald-400" />
+                      <span className="text-xs font-semibold">Loading note content...</span>
+                    </div>
+                  ) : viewMode === "edit" ? (
                     <textarea
                       value={content}
                       onChange={(e) => {
@@ -859,9 +905,16 @@ export default function NotesPage() {
 
             {/* Reading content */}
             <div className="obsidian-preview prose prose-invert prose-lg max-w-none text-slate-300 leading-loose text-base md:text-lg [&_pre]:overflow-x-auto [&_pre]:max-w-full [&_code]:whitespace-pre">
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                {content || "*No content written yet.*"}
-              </ReactMarkdown>
+              {contentLoading ? (
+                <div className="py-20 flex flex-col items-center justify-center gap-3 text-slate-400">
+                  <Loader2 className="h-8 w-8 animate-spin text-emerald-400" />
+                  <span className="text-sm font-semibold">Loading note content...</span>
+                </div>
+              ) : (
+                <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                  {content || "*No content written yet.*"}
+                </ReactMarkdown>
+              )}
             </div>
 
             {/* Quiet footer hint */}

@@ -42,6 +42,14 @@ import {
 } from "lucide-react";
 import { toast, confirmAction, getErrorMessage, PageLoading, ErrorState, EmptyState } from "../../components/ui/feedback";
 
+function getTodayDateString(): string {
+  const d = new Date();
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 type ColumnStatus = "backlog" | "todo" | "in_progress" | "review" | "done";
 
 const COLUMNS: { id: ColumnStatus; label: string; dotColor: string; limit?: number }[] = [
@@ -320,6 +328,11 @@ export default function TasksPage() {
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [sortBy, setSortBy] = useState<"priority" | "due_date" | "title" | "created">("priority");
   
+  // Date filter states (like Notes)
+  const [dateFilterMode, setDateFilterMode] = useState<"today" | "all" | "custom">("today");
+  const [selectedDate, setSelectedDate] = useState<string>(() => getTodayDateString());
+  const lastFetchedKeyRef = useRef<string>("");
+  
   // Slide-over Drawer State - hidden by default unless a task is clicked or + ADD TASK is pressed
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
@@ -411,7 +424,10 @@ export default function TasksPage() {
   }, [isDrawerOpen, showDescModal, showNewProjectModal]);
 
   useEffect(() => {
-    loadTasks();
+    loadTasks(dateFilterMode, selectedDate);
+  }, [dateFilterMode, selectedDate]);
+
+  useEffect(() => {
     if (typeof window !== "undefined") {
       const stored = localStorage.getItem("lifeos_custom_projects");
       if (stored) {
@@ -494,11 +510,15 @@ export default function TasksPage() {
     toast.success(`Project "${trimmed}" created & active!`);
   };
 
-  async function loadTasks() {
+  async function loadTasks(targetMode = dateFilterMode, targetDate = selectedDate) {
+    const dateParam = targetMode === "all" ? undefined : (targetMode === "today" ? getTodayDateString() : targetDate);
+    const key = `${targetMode}|${dateParam || ""}`;
+    lastFetchedKeyRef.current = key;
+
     setLoading(true);
     setError("");
     try {
-      const data = await tasksApi.list();
+      const data = await tasksApi.list({ date: dateParam });
       if (data && data.length > 0) {
         const mapped = data.map((t) => {
           let status: ColumnStatus = "todo";
@@ -523,12 +543,12 @@ export default function TasksPage() {
       } else if (Array.isArray(data)) {
         setTasks([]);
       } else {
-        setTasks(INITIAL_DEMO_TASKS);
+        setTasks([]);
       }
     } catch (err: any) {
       console.warn("Failed to load tasks from server", err);
       setError(getErrorMessage(err, "Failed to load tasks from the server."));
-      setTasks(INITIAL_DEMO_TASKS);
+      setTasks([]);
     } finally {
       setLoading(false);
     }
@@ -607,7 +627,7 @@ export default function TasksPage() {
     setDrawerCategory("ENGINEERING");
     setDrawerProject(selectedProject || "General");
     setDrawerAssignee(loggedInUser);
-    setDrawerDueDate(new Date().toISOString().split("T")[0]);
+    setDrawerDueDate(dateFilterMode === "custom" && selectedDate ? selectedDate : getTodayDateString());
     setDrawerSubtasks([]);
     setDrawerActivity([
       {
@@ -999,14 +1019,14 @@ export default function TasksPage() {
     return { completed, total, pct };
   };
 
-  if (loading) {
+  if (loading && tasks.length === 0) {
     return <PageLoading message="Loading task workspace…" />;
   }
 
   if (error && tasks.length === 0) {
     return (
       <div className="p-8 max-w-xl mx-auto">
-        <ErrorState message={error} onRetry={loadTasks} />
+        <ErrorState message={error} onRetry={() => loadTasks(dateFilterMode, selectedDate)} />
       </div>
     );
   }
@@ -1217,6 +1237,61 @@ export default function TasksPage() {
                 </div>
               )}
 
+              {/* Date Filter: Today / All / Custom Date (like Notes) */}
+              <div className="flex items-center gap-1.5 bg-[#0a0e18] border border-slate-800/60 rounded-xl p-1 shadow-sm">
+                <div className="flex bg-slate-900/90 rounded-lg p-0.5 border border-slate-800/60">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDateFilterMode("today");
+                      setSelectedDate(getTodayDateString());
+                    }}
+                    className={`px-2 py-1 rounded-md text-[9px] font-bold uppercase tracking-wider transition-all ${
+                      dateFilterMode === "today"
+                        ? "bg-slate-800 text-emerald-400 border border-slate-700 shadow-sm"
+                        : "text-slate-400 hover:text-slate-200 border border-transparent"
+                    }`}
+                    title="Filter tasks for today"
+                  >
+                    Today
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDateFilterMode("all");
+                    }}
+                    className={`px-2 py-1 rounded-md text-[9px] font-bold uppercase tracking-wider transition-all ${
+                      dateFilterMode === "all"
+                        ? "bg-slate-800 text-emerald-400 border border-slate-700 shadow-sm"
+                        : "text-slate-400 hover:text-slate-200 border border-transparent"
+                    }`}
+                    title="Show tasks from all dates"
+                  >
+                    All
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-1 pl-0.5">
+                  <Calendar className="h-3 w-3 text-emerald-400 shrink-0" />
+                  <input
+                    type="date"
+                    value={selectedDate}
+                    onChange={(e) => {
+                      if (e.target.value) {
+                        setSelectedDate(e.target.value);
+                        setDateFilterMode(e.target.value === getTodayDateString() ? "today" : "custom");
+                      }
+                    }}
+                    className={`bg-slate-900/90 text-slate-300 text-[10px] font-medium px-2 py-1 rounded-lg border transition-all cursor-pointer ${
+                      dateFilterMode === "custom"
+                        ? "border-emerald-500/50 text-emerald-300 ring-1 ring-emerald-500/20"
+                        : "border-slate-800 hover:border-slate-700 focus:border-emerald-500/40"
+                    }`}
+                    title="Pick a custom date"
+                  />
+                </div>
+              </div>
+
               {/* Quick Search Input */}
               <div className="relative flex items-center">
                 <Search className="absolute left-2.5 text-slate-400 h-3.5 w-3.5 pointer-events-none" />
@@ -1296,6 +1371,25 @@ export default function TasksPage() {
       {/* VIEW: KANBAN BOARD (Edge-to-edge full width layout) */}
       {viewMode === "board" && (
         <div className="w-full overflow-x-auto pt-2 pb-2">
+          {filteredTasks.length === 0 && !loading && (
+            <div className="w-full bg-[#0a0e18]/80 border border-slate-800/80 rounded-xl p-5 text-center text-slate-400 mb-3 flex flex-col items-center justify-center gap-1.5">
+              <ClipboardList className="h-6 w-6 text-slate-600" />
+              <p className="text-xs font-medium text-slate-400">
+                {tasks.length === 0
+                  ? `No tasks found${dateFilterMode === "today" ? " for today." : dateFilterMode === "custom" ? ` on ${selectedDate}.` : "."}`
+                  : "No tasks match the active filters."}
+              </p>
+              {dateFilterMode !== "all" && (
+                <button
+                  type="button"
+                  onClick={() => setDateFilterMode("all")}
+                  className="text-[10px] text-emerald-400 hover:text-emerald-300 underline uppercase tracking-wider font-bold"
+                >
+                  View All Dates
+                </button>
+              )}
+            </div>
+          )}
           <div className="grid grid-flow-col auto-cols-[minmax(260px,1fr)] gap-3 min-h-[540px] items-stretch w-full">
             {COLUMNS.map((col) => {
               const columnTasks = filteredTasks.filter((t) => (t.status || "todo") === col.id);
@@ -1594,6 +1688,29 @@ export default function TasksPage() {
                     </tr>
                   );
                 })}
+                {filteredTasks.length === 0 && (
+                  <tr>
+                    <td colSpan={10} className="py-12 text-center text-slate-500 text-xs font-semibold">
+                      <div className="flex flex-col items-center justify-center gap-2">
+                        <ClipboardList className="h-8 w-8 text-slate-600 mb-1" />
+                        <p>
+                          {tasks.length === 0
+                            ? `No tasks found${dateFilterMode === "today" ? " for today." : dateFilterMode === "custom" ? ` on ${selectedDate}.` : "."}`
+                            : "No tasks match the active filters."}
+                        </p>
+                        {dateFilterMode !== "all" && (
+                          <button
+                            type="button"
+                            onClick={() => setDateFilterMode("all")}
+                            className="text-[11px] text-emerald-400 hover:text-emerald-300 underline uppercase tracking-wider font-bold mt-1"
+                          >
+                            View All Dates
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>

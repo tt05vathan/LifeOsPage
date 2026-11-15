@@ -112,16 +112,20 @@ export const userApi = {
 };
 
 // Notes & Knowledge APIs
-export interface Note {
+export interface NoteListItem {
   id: string;
   title: string;
-  content: string;
   category?: string;
   collection_name?: string;
   tags?: string[];
   is_favorite: boolean;
   created_at: string;
   updated_at: string;
+  content?: string;
+}
+
+export interface Note extends NoteListItem {
+  content: string;
 }
 export interface NoteListParams {
   collection_name?: string;
@@ -137,7 +141,7 @@ export const notesApi = {
     if (params?.date && params.date.toLowerCase() !== "all") {
       queryParams.date = params.date;
     }
-    const res = await api.get<Note[]>("/notes", { params: queryParams });
+    const res = await api.get<NoteListItem[]>("/notes", { params: queryParams });
     return res.data;
   },
   getCollections: async () => {
@@ -146,6 +150,10 @@ export const notesApi = {
   },
   get: async (id: string) => {
     const res = await api.get<Note>(`/notes/${id}`);
+    return res.data;
+  },
+  getContent: async (id: string) => {
+    const res = await api.get<{ id: string; content: string }>(`/notes/${id}/content`);
     return res.data;
   },
   create: async (data: Partial<Note>) => {
@@ -236,9 +244,26 @@ export interface Task {
   activity?: TaskActivity[];
   logs: TaskLog[];
 }
+export interface TaskListParams {
+  project?: string;
+  date?: string;
+}
+
 export const tasksApi = {
-  list: async (project?: string) => {
-    const params = project && project !== "all" ? { project } : {};
+  list: async (projectOrParams?: string | TaskListParams) => {
+    const params: Record<string, string> = {};
+    if (typeof projectOrParams === "string") {
+      if (projectOrParams && projectOrParams !== "all") {
+        params.project = projectOrParams;
+      }
+    } else if (projectOrParams) {
+      if (projectOrParams.project && projectOrParams.project !== "all") {
+        params.project = projectOrParams.project;
+      }
+      if (projectOrParams.date && projectOrParams.date.toLowerCase() !== "all") {
+        params.date = projectOrParams.date;
+      }
+    }
     const res = await api.get<Task[]>("/tasks", { params });
     return res.data;
   },
