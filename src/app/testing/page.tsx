@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState, useMemo, useRef } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   testingApi,
   TestCase,
@@ -44,6 +46,7 @@ import {
   RotateCcw,
   Sparkles,
   ExternalLink,
+  ArrowRight,
 } from "lucide-react";
 import {
   toast,
@@ -52,148 +55,17 @@ import {
   PageLoading,
   EmptyState,
 } from "../../components/ui/feedback";
-
-const PRIORITY_CONFIG: Record<
-  string,
-  { label: string; color: string; bg: string; border: string; dot: string }
-> = {
-  Critical: {
-    label: "Critical",
-    color: "text-rose-400",
-    bg: "bg-rose-500/10",
-    border: "border-rose-500/30",
-    dot: "bg-rose-500",
-  },
-  High: {
-    label: "High",
-    color: "text-orange-400",
-    bg: "bg-orange-500/10",
-    border: "border-orange-500/30",
-    dot: "bg-orange-500",
-  },
-  Medium: {
-    label: "Medium",
-    color: "text-amber-400",
-    bg: "bg-amber-500/10",
-    border: "border-amber-500/30",
-    dot: "bg-amber-500",
-  },
-  Low: {
-    label: "Low",
-    color: "text-slate-400",
-    bg: "bg-slate-500/10",
-    border: "border-slate-500/30",
-    dot: "bg-slate-500",
-  },
-};
-
-const STATUS_CONFIG: Record<
-  string,
-  { label: string; color: string; bg: string; border: string; glow: string; icon: any }
-> = {
-  passed: {
-    label: "Passed",
-    color: "text-emerald-400",
-    bg: "bg-emerald-500/10",
-    border: "border-emerald-500/30",
-    glow: "shadow-emerald-500/20",
-    icon: CheckCircle2,
-  },
-  failed: {
-    label: "Failed",
-    color: "text-rose-400",
-    bg: "bg-rose-500/10",
-    border: "border-rose-500/30",
-    glow: "shadow-rose-500/20",
-    icon: XCircle,
-  },
-  blocked: {
-    label: "Blocked",
-    color: "text-amber-400",
-    bg: "bg-amber-500/10",
-    border: "border-amber-500/30",
-    glow: "shadow-amber-500/20",
-    icon: AlertOctagon,
-  },
-  active: {
-    label: "Active",
-    color: "text-sky-400",
-    bg: "bg-sky-500/10",
-    border: "border-sky-500/30",
-    glow: "shadow-sky-500/20",
-    icon: PlayCircle,
-  },
-  draft: {
-    label: "Draft",
-    color: "text-slate-400",
-    bg: "bg-slate-500/10",
-    border: "border-slate-500/30",
-    glow: "shadow-slate-500/20",
-    icon: Clock,
-  },
-};
-
-const CATEGORIES = [
-  "Functional",
-  "Regression",
-  "Smoke",
-  "Security",
-  "API",
-  "UI/UX",
-  "Performance",
-  "Integration",
-];
-
-const ENVIRONMENTS = ["QA", "Staging", "Production", "Dev", "Local"];
-
-const TEMPLATES: { name: string; category: string; description: string; steps: { title: string; expected_result: string }[] }[] = [
-  {
-    name: "REST API Endpoint",
-    category: "API",
-    description: "Standard API contract, HTTP status codes, validation and authorization verification.",
-    steps: [
-      { title: "Send request with valid authentication token & payload", expected_result: "HTTP 200/201 with matching JSON schema" },
-      { title: "Send request omitting required fields", expected_result: "HTTP 422 Unprocessable Entity with error field details" },
-      { title: "Send request with expired / malformed bearer token", expected_result: "HTTP 401 Unauthorized" },
-      { title: "Verify response time stays under SLA threshold", expected_result: "p95 latency < 350ms" },
-    ],
-  },
-  {
-    name: "User Authentication & MFA",
-    category: "Security",
-    description: "Verify login credentials, MFA code challenge, and session refresh.",
-    steps: [
-      { title: "Navigate to auth portal and submit valid credentials", expected_result: "Redirects to MFA OTP challenge screen" },
-      { title: "Input valid 6-digit OTP code", expected_result: "Issues JWT session token and redirects to dashboard" },
-      { title: "Attempt replay with used OTP code", expected_result: "Code rejected with error message" },
-      { title: "Trigger token refresh endpoint", expected_result: "Returns new access token; revokes prior token" },
-    ],
-  },
-  {
-    name: "UI Form & Validation",
-    category: "UI/UX",
-    description: "Verify form input constraints, client error tooltips, and success state.",
-    steps: [
-      { title: "Submit form with empty mandatory fields", expected_result: "Inline validation errors displayed under required fields" },
-      { title: "Test character boundary limits and special characters", expected_result: "Inputs sanitize text without XSS or layout breaking" },
-      { title: "Fill valid data and submit form", expected_result: "Displays loading spinner then success confirmation toast" },
-      { title: "Verify form resets or redirects to updated resource", expected_result: "Page reflects newly created record" },
-    ],
-  },
-  {
-    name: "Payment & Idempotency",
-    category: "Functional",
-    description: "Verify checkout calculations, discount coupons, and webhook replay protection.",
-    steps: [
-      { title: "Calculate subtotal, tax rate, and shipping fees", expected_result: "Total price matches expected currency sum" },
-      { title: "Apply promotional coupon discount code", expected_result: "Discount percentage subtracted cleanly from gross total" },
-      { title: "Dispatch mock payment completion webhook", expected_result: "Transaction marked as PAID in database" },
-      { title: "Replay duplicate webhook event with same ID", expected_result: "Returns 200 OK without creating duplicate record" },
-    ],
-  },
-];
+import {
+  PRIORITY_CONFIG,
+  STATUS_CONFIG,
+  CATEGORIES,
+  ENVIRONMENTS,
+  TEMPLATES,
+  generateMarkdownReport,
+} from "./testing-constants";
 
 export default function TestingPage() {
+  const router = useRouter();
   const [testCases, setTestCases] = useState<TestCase[]>([]);
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
@@ -209,21 +81,6 @@ export default function TestingPage() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [priorityFilter, setPriorityFilter] = useState("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
-
-  // Drawer / Selected Test Case State
-  const [activeTestCase, setActiveTestCase] = useState<TestCase | null>(null);
-  const [drawerTab, setDrawerTab] = useState<"checklist" | "records" | "details">("checklist");
-  const [isEditingTitle, setIsEditingTitle] = useState(false);
-  const [editTitleValue, setEditTitleValue] = useState("");
-
-  // In-place step editing inside Drawer
-  const [editingStepId, setEditingStepId] = useState<string | null>(null);
-  const [editStepTitle, setEditStepTitle] = useState("");
-  const [editStepExpected, setEditStepExpected] = useState("");
-
-  // New Checklist Step Input inside Drawer
-  const [newStepTitle, setNewStepTitle] = useState("");
-  const [newStepExpected, setNewStepExpected] = useState("");
 
   // "New Test Case" Modal State
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -319,7 +176,6 @@ export default function TestingPage() {
         if (showNewRecordModal) setShowNewRecordModal(false);
         else if (showCreateModal) setShowCreateModal(false);
         else if (showNewProjectModal) setShowNewProjectModal(false);
-        else if (activeTestCase) setActiveTestCase(null);
       } else if (
         e.key === "/" &&
         !["INPUT", "TEXTAREA", "SELECT"].includes((e.target as HTMLElement).tagName)
@@ -330,7 +186,7 @@ export default function TestingPage() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [showNewRecordModal, showCreateModal, showNewProjectModal, activeTestCase]);
+  }, [showNewRecordModal, showCreateModal, showNewProjectModal]);
 
   // All distinct projects
   const allProjects = useMemo(() => {
@@ -435,13 +291,9 @@ export default function TestingPage() {
     toast.success(`Project "${trimmed}" created & active!`);
   };
 
-  // Open existing test case
+  // Open existing test case in dedicated page
   const handleOpenTestCase = (tc: TestCase) => {
-    setActiveTestCase(tc);
-    setEditTitleValue(tc.title);
-    setIsEditingTitle(false);
-    setEditingStepId(null);
-    setDrawerTab("checklist");
+    router.push(`/testing/${tc.id}`);
   };
 
   // Quick Open "New Record" modal directly for any test case
@@ -455,137 +307,9 @@ export default function TestingPage() {
     setShowNewRecordModal(true);
   };
 
-  // Add Checklist Step to Existing Test Case
-  const handleAddStepToActive = async () => {
-    if (!activeTestCase) return;
-    const title = newStepTitle.trim();
-    if (!title) {
-      toast.error("Step description cannot be empty");
-      return;
-    }
-
-    try {
-      const createdStep = await testingApi.createStep(activeTestCase.id, {
-        title,
-        expected_result: newStepExpected.trim() || undefined,
-        completed: false,
-      });
-
-      const updatedSteps = [...(activeTestCase.steps || []), createdStep];
-      const updatedCase: TestCase = { ...activeTestCase, steps: updatedSteps };
-      setActiveTestCase(updatedCase);
-      setTestCases((prev) => prev.map((c) => (c.id === updatedCase.id ? updatedCase : c)));
-      setNewStepTitle("");
-      setNewStepExpected("");
-      toast.success("Checklist step added!");
-    } catch (e) {
-      // Local fallback
-      const mockStep: TestCaseStep = {
-        id: "step-" + Date.now(),
-        test_case_id: activeTestCase.id,
-        title,
-        expected_result: newStepExpected.trim() || undefined,
-        completed: false,
-        position: (activeTestCase.steps || []).length,
-      };
-      const updatedSteps = [...(activeTestCase.steps || []), mockStep];
-      const updatedCase: TestCase = { ...activeTestCase, steps: updatedSteps };
-      setActiveTestCase(updatedCase);
-      setTestCases((prev) => prev.map((c) => (c.id === updatedCase.id ? updatedCase : c)));
-      setNewStepTitle("");
-      setNewStepExpected("");
-      toast.success("Checklist step added!");
-    }
-  };
-
-  // Toggle Step Completion
-  const handleToggleStep = async (stepId: string, currentVal: boolean) => {
-    if (!activeTestCase) return;
-    const nextVal = !currentVal;
-
-    const updatedSteps = (activeTestCase.steps || []).map((s) =>
-      s.id === stepId ? { ...s, completed: nextVal } : s
-    );
-    const updatedCase = { ...activeTestCase, steps: updatedSteps };
-    setActiveTestCase(updatedCase);
-    setTestCases((prev) => prev.map((c) => (c.id === updatedCase.id ? updatedCase : c)));
-
-    try {
-      await testingApi.updateStep(activeTestCase.id, stepId, { completed: nextVal });
-    } catch (e) {}
-  };
-
-  // Reorder Step Up / Down
-  const handleMoveStep = async (index: number, direction: "up" | "down") => {
-    if (!activeTestCase || !activeTestCase.steps) return;
-    const steps = [...activeTestCase.steps];
-    const targetIndex = direction === "up" ? index - 1 : index + 1;
-    if (targetIndex < 0 || targetIndex >= steps.length) return;
-
-    const temp = steps[index];
-    steps[index] = steps[targetIndex];
-    steps[targetIndex] = temp;
-
-    const updatedSteps = steps.map((s, idx) => ({ ...s, position: idx }));
-    const updatedCase = { ...activeTestCase, steps: updatedSteps };
-    setActiveTestCase(updatedCase);
-    setTestCases((prev) => prev.map((c) => (c.id === updatedCase.id ? updatedCase : c)));
-
-    try {
-      await testingApi.update(activeTestCase.id, {
-        steps: updatedSteps.map((s) => ({
-          id: s.id,
-          title: s.title,
-          expected_result: s.expected_result,
-          completed: s.completed,
-          position: s.position,
-        })),
-      });
-    } catch (e) {}
-  };
-
-  // Save Step In-Place Edit
-  const handleSaveStepEdit = async (stepId: string) => {
-    if (!activeTestCase || !editStepTitle.trim()) return;
-    const updatedSteps = (activeTestCase.steps || []).map((s) =>
-      s.id === stepId
-        ? { ...s, title: editStepTitle.trim(), expected_result: editStepExpected.trim() || undefined }
-        : s
-    );
-    const updatedCase = { ...activeTestCase, steps: updatedSteps };
-    setActiveTestCase(updatedCase);
-    setTestCases((prev) => prev.map((c) => (c.id === updatedCase.id ? updatedCase : c)));
-    setEditingStepId(null);
-
-    try {
-      await testingApi.updateStep(activeTestCase.id, stepId, {
-        title: editStepTitle.trim(),
-        expected_result: editStepExpected.trim() || undefined,
-      });
-      toast.success("Step updated");
-    } catch (e) {}
-  };
-
-  // Delete Step
-  const handleDeleteStep = async (stepId: string) => {
-    if (!activeTestCase) return;
-    const updatedSteps = (activeTestCase.steps || []).filter((s) => s.id !== stepId);
-    const updatedCase = { ...activeTestCase, steps: updatedSteps };
-    setActiveTestCase(updatedCase);
-    setTestCases((prev) => prev.map((c) => (c.id === updatedCase.id ? updatedCase : c)));
-
-    try {
-      await testingApi.deleteStep(activeTestCase.id, stepId);
-      toast.success("Checklist step deleted");
-    } catch (e) {
-      toast.success("Checklist step removed");
-    }
-  };
-
-  // Save New Execution Record
+  // Save New Execution Record from Modal
   const handleSaveRecord = async () => {
-    const targetCase = recordTargetCase || activeTestCase;
-    if (!targetCase) return;
+    if (!recordTargetCase) return;
 
     const payload = {
       status: recordStatus,
@@ -598,17 +322,14 @@ export default function TestingPage() {
     };
 
     try {
-      const createdRecord = await testingApi.createRecord(targetCase.id, payload);
-      const updatedRecords = [createdRecord, ...(targetCase.records || [])];
+      const createdRecord = await testingApi.createRecord(recordTargetCase.id, payload);
+      const updatedRecords = [createdRecord, ...(recordTargetCase.records || [])];
       const updatedCase: TestCase = {
-        ...targetCase,
+        ...recordTargetCase,
         status: recordStatus,
         records: updatedRecords,
       };
 
-      if (activeTestCase?.id === targetCase.id) {
-        setActiveTestCase(updatedCase);
-      }
       setTestCases((prev) => prev.map((c) => (c.id === updatedCase.id ? updatedCase : c)));
       setShowNewRecordModal(false);
       setRecordNotes("");
@@ -617,7 +338,7 @@ export default function TestingPage() {
       // Local fallback
       const mockRecord: TestRecord = {
         id: "rec-" + Date.now(),
-        test_case_id: targetCase.id,
+        test_case_id: recordTargetCase.id,
         status: recordStatus,
         tester_name: payload.tester_name,
         environment: payload.environment,
@@ -627,80 +348,18 @@ export default function TestingPage() {
         notes: payload.notes,
         executed_at: new Date().toISOString(),
       };
-      const updatedRecords = [mockRecord, ...(targetCase.records || [])];
+      const updatedRecords = [mockRecord, ...(recordTargetCase.records || [])];
       const updatedCase: TestCase = {
-        ...targetCase,
+        ...recordTargetCase,
         status: recordStatus,
         records: updatedRecords,
       };
 
-      if (activeTestCase?.id === targetCase.id) {
-        setActiveTestCase(updatedCase);
-      }
       setTestCases((prev) => prev.map((c) => (c.id === updatedCase.id ? updatedCase : c)));
       setShowNewRecordModal(false);
       setRecordNotes("");
       toast.success(`Execution run recorded!`);
     }
-  };
-
-  // Delete Test Record
-  const handleDeleteRecord = async (recordId: string) => {
-    if (!activeTestCase) return;
-    const ok = await confirmAction("Are you sure you want to delete this execution record?");
-    if (!ok) return;
-
-    const updatedRecords = (activeTestCase.records || []).filter((r) => r.id !== recordId);
-    const updatedCase = { ...activeTestCase, records: updatedRecords };
-    setActiveTestCase(updatedCase);
-    setTestCases((prev) => prev.map((c) => (c.id === updatedCase.id ? updatedCase : c)));
-
-    try {
-      await testingApi.deleteRecord(activeTestCase.id, recordId);
-      toast.success("Execution record deleted");
-    } catch (e) {
-      toast.success("Record removed");
-    }
-  };
-
-  // Change Test Case Status Directly
-  const handleUpdateStatus = async (newStatus: string) => {
-    if (!activeTestCase) return;
-    const updatedCase = { ...activeTestCase, status: newStatus };
-    setActiveTestCase(updatedCase);
-    setTestCases((prev) => prev.map((c) => (c.id === updatedCase.id ? updatedCase : c)));
-
-    try {
-      await testingApi.update(activeTestCase.id, { status: newStatus });
-      toast.success(`Test case status updated to "${newStatus.toUpperCase()}"`);
-    } catch (e) {}
-  };
-
-  // Move Test Case to Another Project
-  const handleMoveProject = async (newProj: string) => {
-    if (!activeTestCase || activeTestCase.project === newProj) return;
-    const updatedCase = { ...activeTestCase, project: newProj };
-    setActiveTestCase(updatedCase);
-    setTestCases((prev) => prev.map((c) => (c.id === updatedCase.id ? updatedCase : c)));
-
-    try {
-      await testingApi.update(activeTestCase.id, { project: newProj });
-      toast.success(`Test case moved to "${newProj}"`);
-    } catch (e) {}
-  };
-
-  // Save Title Edit
-  const handleSaveTitle = async () => {
-    if (!activeTestCase || !editTitleValue.trim()) return;
-    const updatedCase = { ...activeTestCase, title: editTitleValue.trim() };
-    setActiveTestCase(updatedCase);
-    setTestCases((prev) => prev.map((c) => (c.id === updatedCase.id ? updatedCase : c)));
-    setIsEditingTitle(false);
-
-    try {
-      await testingApi.update(activeTestCase.id, { title: editTitleValue.trim() });
-      toast.success("Title updated");
-    } catch (e) {}
   };
 
   // Clone / Duplicate Test Case
@@ -727,7 +386,7 @@ export default function TestingPage() {
       const created = await testingApi.create(payload);
       setTestCases((prev) => [created, ...prev]);
       toast.success(`Test case cloned as "${clonedTitle}"`);
-      handleOpenTestCase(created);
+      router.push(`/testing/${created.id}`);
     } catch (err) {
       const mockCreated: TestCase = {
         id: "tc-" + Date.now(),
@@ -738,42 +397,13 @@ export default function TestingPage() {
       };
       setTestCases((prev) => [mockCreated, ...prev]);
       toast.success(`Test case cloned!`);
-      handleOpenTestCase(mockCreated);
+      router.push(`/testing/${mockCreated.id}`);
     }
   };
 
   // Copy Markdown Report
   const handleCopyMarkdown = (tc: TestCase) => {
-    const stepsMd = (tc.steps || [])
-      .map(
-        (s, i) =>
-          `- [${s.completed ? "x" : " "}] Step ${i + 1}: ${s.title}${
-            s.expected_result ? ` (Expected: ${s.expected_result})` : ""
-          }`
-      )
-      .join("\n");
-
-    const runsMd = (tc.records || [])
-      .map(
-        (r, i) =>
-          `#### Run ${i + 1} (${r.status.toUpperCase()}) - ${new Date(r.executed_at).toLocaleString()}\n- **Tester**: ${
-            r.tester_name || "N/A"
-          }\n- **Env**: ${r.environment || "QA"} | **Version**: ${r.version || "N/A"} | **Duration**: ${
-            r.duration || "N/A"
-          }${r.defects_url ? `\n- **Defect Ticket**: ${r.defects_url}` : ""}${
-            r.notes ? `\n- **Observations**: ${r.notes}` : ""
-          }`
-      )
-      .join("\n\n");
-
-    const md = `### [TEST CASE] ${tc.title}\n\n- **Project**: ${tc.project}\n- **Suite**: ${
-      tc.category
-    }\n- **Priority**: ${tc.priority}\n- **Status**: ${tc.status.toUpperCase()}\n- **Assignee**: ${
-      tc.assignee || "Unassigned"
-    }\n\n#### Preconditions & Objective\n${tc.description || "N/A"}\n\n#### Verification Checklist\n${
-      stepsMd || "None"
-    }\n\n### Execution History\n${runsMd || "No runs recorded yet."}`;
-
+    const md = generateMarkdownReport(tc);
     navigator.clipboard.writeText(md);
     toast.success("Formatted test case report copied to clipboard!");
   };
@@ -787,9 +417,6 @@ export default function TestingPage() {
     if (!ok) return;
 
     setTestCases((prev) => prev.filter((c) => c.id !== id));
-    if (activeTestCase?.id === id) {
-      setActiveTestCase(null);
-    }
 
     try {
       await testingApi.delete(id);
@@ -1362,6 +989,16 @@ export default function TestingPage() {
 
                     {/* Fast Action Buttons on Card */}
                     <div className="flex items-center gap-1">
+                      <Link
+                        href={`/testing/${tc.id}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/60 text-[10px] font-bold flex items-center gap-1 transition-all"
+                        title="Open test case checklist page"
+                      >
+                        <span>Open</span>
+                        <ArrowRight className="h-3 w-3" />
+                      </Link>
+
                       <button
                         onClick={(e) => handleOpenRecordModal(tc, e)}
                         className="px-2 py-0.5 rounded-md bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold flex items-center gap-1 transition-all"
@@ -1486,6 +1123,15 @@ export default function TestingPage() {
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap text-right">
                       <div className="flex items-center justify-end gap-1.5">
+                        <Link
+                          href={`/testing/${tc.id}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/60 text-[10px] font-bold flex items-center gap-1"
+                          title="Open test case checklist page"
+                        >
+                          <span>Open</span>
+                          <ArrowRight className="h-3 w-3" />
+                        </Link>
                         <button
                           onClick={(e) => handleOpenRecordModal(tc, e)}
                           className="px-2 py-1 rounded bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold"
@@ -1517,696 +1163,7 @@ export default function TestingPage() {
         </div>
       )}
 
-      {/* 6. TEST CASE DETAILS DRAWER (When opening an existing test case) */}
-      {activeTestCase && (
-        <div className="fixed inset-0 z-50 flex justify-end animate-fade-in">
-          {/* Backdrop */}
-          <div
-            onClick={() => setActiveTestCase(null)}
-            className="fixed inset-0 bg-black/65 backdrop-blur-sm transition-opacity"
-          />
 
-          {/* Drawer Body */}
-          <div className="relative w-full max-w-2xl bg-[#080b16] border-l border-slate-800/90 shadow-2xl h-full flex flex-col z-10 animate-in slide-in-from-right duration-200">
-            {/* Drawer Top Header */}
-            <div className="p-5 border-b border-slate-800/80 bg-[#0a0e1c]">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex-1">
-                  {/* Project Selector & Suite Breadcrumb */}
-                  <div className="flex items-center gap-2 mb-2 text-xs flex-wrap">
-                    {/* Project dropdown (allows moving test case to another project!) */}
-                    <div className="relative inline-block">
-                      <select
-                        value={activeTestCase.project || "General"}
-                        onChange={(e) => handleMoveProject(e.target.value)}
-                        className="appearance-none pl-2 pr-6 py-0.5 rounded font-bold bg-slate-800 text-slate-300 border border-slate-700 text-xs focus:outline-none focus:border-emerald-500 cursor-pointer"
-                        title="Click to move project"
-                      >
-                        {allProjects.map((p) => (
-                          <option key={p} value={p}>
-                            📁 {p}
-                          </option>
-                        ))}
-                      </select>
-                      <ChevronDown className="h-3 w-3 text-slate-400 absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    </div>
-
-                    <span className="text-slate-600">/</span>
-
-                    <span className="px-2 py-0.5 rounded font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                      {activeTestCase.category || "Functional"}
-                    </span>
-
-                    <span className="text-slate-600">/</span>
-
-                    <span
-                      className={`text-[10px] font-semibold px-2 py-0.5 rounded border ${
-                        (
-                          PRIORITY_CONFIG[activeTestCase.priority || "Medium"] ||
-                          PRIORITY_CONFIG.Medium
-                        ).bg
-                      } ${
-                        (
-                          PRIORITY_CONFIG[activeTestCase.priority || "Medium"] ||
-                          PRIORITY_CONFIG.Medium
-                        ).color
-                      } ${
-                        (
-                          PRIORITY_CONFIG[activeTestCase.priority || "Medium"] ||
-                          PRIORITY_CONFIG.Medium
-                        ).border
-                      }`}
-                    >
-                      {activeTestCase.priority || "Medium"}
-                    </span>
-                  </div>
-
-                  {/* Title (Click to edit) */}
-                  {isEditingTitle ? (
-                    <div className="flex items-center gap-2 mt-1">
-                      <input
-                        type="text"
-                        value={editTitleValue}
-                        onChange={(e) => setEditTitleValue(e.target.value)}
-                        onKeyDown={(e) => e.key === "Enter" && handleSaveTitle()}
-                        autoFocus
-                        className="flex-1 px-3 py-1.5 rounded-lg bg-[#141a2c] border border-emerald-500 text-sm font-bold text-slate-100 focus:outline-none"
-                      />
-                      <button
-                        onClick={handleSaveTitle}
-                        className="px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-bold text-xs cursor-pointer"
-                      >
-                        Save
-                      </button>
-                      <button
-                        onClick={() => setIsEditingTitle(false)}
-                        className="px-2 py-1.5 text-xs text-slate-400 hover:text-slate-200 cursor-pointer"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  ) : (
-                    <h2
-                      onClick={() => setIsEditingTitle(true)}
-                      className="text-lg font-black text-slate-100 hover:text-emerald-300 transition-colors cursor-pointer flex items-center gap-2 group leading-snug"
-                      title="Click to edit title"
-                    >
-                      <span>{activeTestCase.title}</span>
-                      <Pencil className="h-3.5 w-3.5 text-slate-500 opacity-0 group-hover:opacity-100 transition-opacity" />
-                    </h2>
-                  )}
-                </div>
-
-                {/* Right controls: Share report, Close */}
-                <div className="flex items-center gap-1.5">
-                  <button
-                    onClick={() => handleCopyMarkdown(activeTestCase)}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-400 hover:bg-slate-800 transition-colors cursor-pointer"
-                    title="Copy full test case as Markdown"
-                  >
-                    <FileDown className="h-4 w-4" />
-                  </button>
-                  <button
-                    onClick={() => handleCloneTestCase(activeTestCase)}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors cursor-pointer"
-                    title="Clone test case"
-                  >
-                    <Copy className="h-4 w-4" />
-                  </button>
-                  <button
-                    onClick={() => setActiveTestCase(null)}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors cursor-pointer"
-                  >
-                    <X className="h-5 w-5" />
-                  </button>
-                </div>
-              </div>
-
-              {/* Status and Action Buttons Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-3 mt-4 pt-3 border-t border-slate-800/60">
-                {/* Status selector */}
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs text-slate-400 font-medium">Status:</span>
-                  <div className="flex items-center gap-1">
-                    {(["passed", "failed", "blocked", "active", "draft"] as const).map((st) => {
-                      const isCur = activeTestCase.status.toLowerCase() === st;
-                      const cfg = STATUS_CONFIG[st];
-                      return (
-                        <button
-                          key={st}
-                          onClick={() => handleUpdateStatus(st)}
-                          className={`px-2 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
-                            isCur
-                              ? `${cfg.bg} ${cfg.color} ${cfg.border} border ring-1 ring-current shadow-sm`
-                              : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/40"
-                          }`}
-                        >
-                          {cfg.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Prominent "+ New Record" Action Button */}
-                <button
-                  onClick={() => handleOpenRecordModal(activeTestCase)}
-                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-xs shadow-md shadow-emerald-500/25 active:scale-95 transition-all cursor-pointer"
-                >
-                  <PlayCircle className="h-4 w-4 stroke-[2.5]" />
-                  <span>+ New Record</span>
-                </button>
-              </div>
-
-              {/* Checklist Progress summary */}
-              {activeTestCase.steps && activeTestCase.steps.length > 0 && (
-                <div className="mt-3">
-                  <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1">
-                    <span>Verification Checklist Progress</span>
-                    <span className="font-semibold text-emerald-400">
-                      {activeTestCase.steps.filter((s) => s.completed).length} of{" "}
-                      {activeTestCase.steps.length} passed (
-                      {Math.round(
-                        (activeTestCase.steps.filter((s) => s.completed).length /
-                          activeTestCase.steps.length) *
-                          100
-                      )}
-                      %)
-                    </span>
-                  </div>
-                  <div className="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-emerald-400 transition-all duration-300"
-                      style={{
-                        width: `${
-                          (activeTestCase.steps.filter((s) => s.completed).length /
-                            activeTestCase.steps.length) *
-                          100
-                        }%`,
-                      }}
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Drawer Navigation Tabs */}
-            <div className="flex items-center gap-1 px-5 pt-2 border-b border-slate-800 bg-[#080b16]">
-              <button
-                onClick={() => setDrawerTab("checklist")}
-                className={`pb-2.5 px-3 text-xs font-bold transition-all border-b-2 cursor-pointer ${
-                  drawerTab === "checklist"
-                    ? "border-emerald-400 text-emerald-300"
-                    : "border-transparent text-slate-400 hover:text-slate-200"
-                }`}
-              >
-                Checklist ({(activeTestCase.steps || []).length})
-              </button>
-              <button
-                onClick={() => setDrawerTab("records")}
-                className={`pb-2.5 px-3 text-xs font-bold transition-all border-b-2 cursor-pointer ${
-                  drawerTab === "records"
-                    ? "border-emerald-400 text-emerald-300"
-                    : "border-transparent text-slate-400 hover:text-slate-200"
-                }`}
-              >
-                Execution Records ({(activeTestCase.records || []).length})
-              </button>
-              <button
-                onClick={() => setDrawerTab("details")}
-                className={`pb-2.5 px-3 text-xs font-bold transition-all border-b-2 cursor-pointer ${
-                  drawerTab === "details"
-                    ? "border-emerald-400 text-emerald-300"
-                    : "border-transparent text-slate-400 hover:text-slate-200"
-                }`}
-              >
-                Preconditions & Notes
-              </button>
-            </div>
-
-            {/* Drawer Tab Content */}
-            <div className="flex-1 overflow-y-auto p-5 custom-scrollbar space-y-4">
-              {/* TAB 1: CHECKLIST */}
-              {drawerTab === "checklist" && (
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-300">
-                        Verification Steps Checklist
-                      </h4>
-                      <p className="text-[11px] text-slate-400">
-                        Check off items as they pass validation. Reorder or edit steps anytime.
-                      </p>
-                    </div>
-
-                    {/* Quick batch buttons */}
-                    {(activeTestCase.steps || []).length > 0 && (
-                      <div className="flex items-center gap-2">
-                        <button
-                          onClick={async () => {
-                            const steps = (activeTestCase.steps || []).map((s) => ({
-                              ...s,
-                              completed: true,
-                            }));
-                            const updated = { ...activeTestCase, steps };
-                            setActiveTestCase(updated);
-                            setTestCases((prev) =>
-                              prev.map((c) => (c.id === updated.id ? updated : c))
-                            );
-                            try {
-                              await testingApi.update(activeTestCase.id, {
-                                steps: steps.map((s) => ({
-                                  title: s.title,
-                                  expected_result: s.expected_result,
-                                  completed: true,
-                                })),
-                              });
-                            } catch (e) {}
-                            toast.success("All steps marked complete!");
-                          }}
-                          className="text-[11px] font-semibold text-emerald-400 hover:underline cursor-pointer"
-                        >
-                          Mark All Passed
-                        </button>
-                        <span className="text-slate-600">•</span>
-                        <button
-                          onClick={async () => {
-                            const steps = (activeTestCase.steps || []).map((s) => ({
-                              ...s,
-                              completed: false,
-                            }));
-                            const updated = { ...activeTestCase, steps };
-                            setActiveTestCase(updated);
-                            setTestCases((prev) =>
-                              prev.map((c) => (c.id === updated.id ? updated : c))
-                            );
-                            try {
-                              await testingApi.update(activeTestCase.id, {
-                                steps: steps.map((s) => ({
-                                  title: s.title,
-                                  expected_result: s.expected_result,
-                                  completed: false,
-                                })),
-                              });
-                            } catch (e) {}
-                            toast.success("Checklist reset");
-                          }}
-                          className="text-[11px] font-semibold text-slate-400 hover:underline cursor-pointer"
-                        >
-                          Reset
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Checklist Items */}
-                  <div className="space-y-2">
-                    {(activeTestCase.steps || []).length === 0 ? (
-                      <div className="p-6 text-center rounded-xl bg-[#0d1222] border border-slate-800 text-slate-400 text-xs">
-                        No checklist verification steps yet. Use the form below to add steps!
-                      </div>
-                    ) : (
-                      (activeTestCase.steps || []).map((step, idx) => (
-                        <div
-                          key={step.id || idx}
-                          className={`p-3 rounded-xl border transition-all flex items-start justify-between gap-3 group/item ${
-                            step.completed
-                              ? "bg-emerald-500/5 border-emerald-500/20 text-slate-300"
-                              : "bg-[#0d1222] border-slate-800 text-slate-200"
-                          }`}
-                        >
-                          {editingStepId === step.id ? (
-                            /* Step in edit mode */
-                            <div className="flex-1 space-y-2">
-                              <input
-                                type="text"
-                                value={editStepTitle}
-                                onChange={(e) => setEditStepTitle(e.target.value)}
-                                className="w-full px-2.5 py-1 rounded bg-[#14192b] border border-emerald-500 text-xs text-slate-100 focus:outline-none"
-                              />
-                              <input
-                                type="text"
-                                placeholder="Expected result"
-                                value={editStepExpected}
-                                onChange={(e) => setEditStepExpected(e.target.value)}
-                                className="w-full px-2.5 py-1 rounded bg-[#14192b] border border-slate-700 text-xs text-slate-100 focus:outline-none"
-                              />
-                              <div className="flex gap-2">
-                                <button
-                                  onClick={() => handleSaveStepEdit(step.id!)}
-                                  className="px-2.5 py-1 rounded bg-emerald-500 text-slate-950 font-bold text-xs"
-                                >
-                                  Save
-                                </button>
-                                <button
-                                  onClick={() => setEditingStepId(null)}
-                                  className="px-2 py-1 text-xs text-slate-400 hover:text-slate-200"
-                                >
-                                  Cancel
-                                </button>
-                              </div>
-                            </div>
-                          ) : (
-                            /* Step in view mode */
-                            <div className="flex items-start gap-3 flex-1">
-                              <button
-                                onClick={() => handleToggleStep(step.id!, step.completed)}
-                                className={`mt-0.5 p-0.5 rounded transition-colors cursor-pointer ${
-                                  step.completed
-                                    ? "text-emerald-400 hover:text-emerald-300"
-                                    : "text-slate-500 hover:text-slate-400"
-                                }`}
-                              >
-                                {step.completed ? (
-                                  <CheckSquare className="h-4 w-4" />
-                                ) : (
-                                  <Square className="h-4 w-4" />
-                                )}
-                              </button>
-
-                              <div className="flex-1">
-                                <p
-                                  onClick={() => {
-                                    setEditingStepId(step.id!);
-                                    setEditStepTitle(step.title);
-                                    setEditStepExpected(step.expected_result || "");
-                                  }}
-                                  className={`text-xs font-semibold cursor-pointer hover:text-emerald-300 transition-colors ${
-                                    step.completed
-                                      ? "line-through text-slate-400"
-                                      : "text-slate-100"
-                                  }`}
-                                  title="Click to edit step"
-                                >
-                                  {idx + 1}. {step.title}
-                                </p>
-                                {step.expected_result && (
-                                  <p className="text-[11px] text-slate-400 mt-0.5 flex items-center gap-1">
-                                    <span className="text-emerald-400/80 font-medium">
-                                      Expected:
-                                    </span>
-                                    <span>{step.expected_result}</span>
-                                  </p>
-                                )}
-                              </div>
-                            </div>
-                          )}
-
-                          {/* Step reordering and delete buttons */}
-                          {editingStepId !== step.id && (
-                            <div className="flex items-center gap-1 opacity-0 group-hover/item:opacity-100 transition-opacity">
-                              <button
-                                onClick={() => handleMoveStep(idx, "up")}
-                                disabled={idx === 0}
-                                className="p-1 rounded text-slate-500 hover:text-slate-300 disabled:opacity-30 transition-colors cursor-pointer"
-                                title="Move step up"
-                              >
-                                <ArrowUp className="h-3 w-3" />
-                              </button>
-                              <button
-                                onClick={() => handleMoveStep(idx, "down")}
-                                disabled={idx === (activeTestCase.steps || []).length - 1}
-                                className="p-1 rounded text-slate-500 hover:text-slate-300 disabled:opacity-30 transition-colors cursor-pointer"
-                                title="Move step down"
-                              >
-                                <ArrowDown className="h-3 w-3" />
-                              </button>
-                              <button
-                                onClick={() => handleDeleteStep(step.id!)}
-                                className="p-1 rounded text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                                title="Delete step"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      ))
-                    )}
-                  </div>
-
-                  {/* Inline Add Step to Checklist ("to enter the checklist") */}
-                  <div className="p-3.5 rounded-xl bg-[#0c1020] border border-slate-800/90 space-y-2">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
-                      + Add Step to Checklist
-                    </span>
-                    <input
-                      type="text"
-                      placeholder="Step action / verification check (e.g. Enter valid OTP code)"
-                      value={newStepTitle}
-                      onChange={(e) => setNewStepTitle(e.target.value)}
-                      onKeyDown={(e) => e.key === "Enter" && handleAddStepToActive()}
-                      className="w-full px-3 py-1.5 rounded-lg bg-[#14192b] border border-slate-700 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
-                    />
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        placeholder="Expected outcome (optional, e.g. User dashboard loads with 200 OK)"
-                        value={newStepExpected}
-                        onChange={(e) => setNewStepExpected(e.target.value)}
-                        onKeyDown={(e) => e.key === "Enter" && handleAddStepToActive()}
-                        className="flex-1 px-3 py-1.5 rounded-lg bg-[#14192b] border border-slate-700 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
-                      />
-                      <button
-                        onClick={handleAddStepToActive}
-                        className="px-4 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition-colors shrink-0 cursor-pointer"
-                      >
-                        Add Step
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* TAB 2: EXECUTION RECORDS ("and add a button new records") */}
-              {drawerTab === "records" && (
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-300">
-                        Execution History & Records
-                      </h4>
-                      <p className="text-[11px] text-slate-400">
-                        Audit trail of all test executions logged for this test case.
-                      </p>
-                    </div>
-
-                    <button
-                      onClick={() => handleOpenRecordModal(activeTestCase)}
-                      className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25 font-bold text-xs transition-all cursor-pointer"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      <span>Log New Record</span>
-                    </button>
-                  </div>
-
-                  {/* Records List */}
-                  {(activeTestCase.records || []).length === 0 ? (
-                    <div className="p-8 text-center rounded-xl bg-[#0d1222] border border-slate-800 text-slate-400 text-xs">
-                      <Clock className="h-6 w-6 text-slate-600 mx-auto mb-2" />
-                      <p className="font-semibold text-slate-300">No test runs recorded yet</p>
-                      <p className="text-[11px] text-slate-500 mt-1 max-w-xs mx-auto">
-                        Click "+ New Record" to record execution results, environment, and error observations.
-                      </p>
-                      <button
-                        onClick={() => handleOpenRecordModal(activeTestCase)}
-                        className="mt-3 px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-bold text-xs cursor-pointer"
-                      >
-                        Log First Run Record
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      {(activeTestCase.records || []).map((rec, i) => {
-                        const statusConfig =
-                          STATUS_CONFIG[rec.status.toLowerCase()] || STATUS_CONFIG.draft;
-                        const StatusIcon = statusConfig.icon;
-
-                        return (
-                          <div
-                            key={rec.id}
-                            className="p-4 rounded-xl bg-[#0d1222] border border-slate-800/80 space-y-2.5 relative group"
-                          >
-                            {/* Header row */}
-                            <div className="flex items-center justify-between">
-                              <div className="flex items-center gap-2">
-                                <span
-                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border ${statusConfig.bg} ${statusConfig.color} ${statusConfig.border}`}
-                                >
-                                  <StatusIcon className="h-3 w-3" />
-                                  {statusConfig.label}
-                                </span>
-
-                                {rec.environment && (
-                                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
-                                    {rec.environment}
-                                  </span>
-                                )}
-
-                                {rec.version && (
-                                  <span className="text-[10px] font-medium text-slate-400">
-                                    Build: {rec.version}
-                                  </span>
-                                )}
-                              </div>
-
-                              <div className="flex items-center gap-2">
-                                <span className="text-[11px] text-slate-500">
-                                  {new Date(rec.executed_at).toLocaleString([], {
-                                    month: "short",
-                                    day: "numeric",
-                                    hour: "2-digit",
-                                    minute: "2-digit",
-                                  })}
-                                </span>
-                                <button
-                                  onClick={() => handleDeleteRecord(rec.id)}
-                                  className="p-1 rounded text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 opacity-0 group-hover:opacity-100 transition-all cursor-pointer"
-                                  title="Delete record"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </button>
-                              </div>
-                            </div>
-
-                            {/* Tester & Duration */}
-                            <div className="flex items-center gap-3 text-xs text-slate-400 flex-wrap">
-                              <span className="flex items-center gap-1">
-                                <User className="h-3 w-3 text-slate-500" />
-                                {rec.tester_name || "QA Tester"}
-                              </span>
-                              {rec.duration && (
-                                <span className="flex items-center gap-1">
-                                  <Clock className="h-3 w-3 text-slate-500" />
-                                  {rec.duration}
-                                </span>
-                              )}
-                              {rec.defects_url && (
-                                <span className="flex items-center gap-1 text-rose-400 font-semibold">
-                                  <Bug className="h-3 w-3" />
-                                  Defect: {rec.defects_url}
-                                </span>
-                              )}
-                            </div>
-
-                            {/* Notes */}
-                            {rec.notes && (
-                              <div className="p-2.5 rounded-lg bg-[#070914] border border-slate-800/60 text-xs text-slate-300 font-mono whitespace-pre-wrap leading-relaxed">
-                                {rec.notes}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* TAB 3: DETAILS & PRECONDITIONS */}
-              {drawerTab === "details" && (
-                <div className="space-y-4 text-xs">
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                      Objective & Preconditions
-                    </label>
-                    <textarea
-                      rows={5}
-                      value={activeTestCase.description || ""}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        const updated = { ...activeTestCase, description: val };
-                        setActiveTestCase(updated);
-                        setTestCases((prev) =>
-                          prev.map((c) => (c.id === updated.id ? updated : c))
-                        );
-                      }}
-                      onBlur={async () => {
-                        try {
-                          await testingApi.update(activeTestCase.id, {
-                            description: activeTestCase.description,
-                          });
-                          toast.success("Description saved");
-                        } catch (e) {}
-                      }}
-                      placeholder="Preconditions, test setup requirements, or detailed objective..."
-                      className="w-full p-3 rounded-xl bg-[#0c1020] border border-slate-800 text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-emerald-500 leading-relaxed font-sans"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                        Assignee / Lead Tester
-                      </label>
-                      <input
-                        type="text"
-                        value={activeTestCase.assignee || ""}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          const updated = { ...activeTestCase, assignee: val };
-                          setActiveTestCase(updated);
-                          setTestCases((prev) =>
-                            prev.map((c) => (c.id === updated.id ? updated : c))
-                          );
-                        }}
-                        onBlur={async () => {
-                          try {
-                            await testingApi.update(activeTestCase.id, {
-                              assignee: activeTestCase.assignee,
-                            });
-                            toast.success("Assignee saved");
-                          } catch (e) {}
-                        }}
-                        className="w-full px-3 py-2 rounded-lg bg-[#0c1020] border border-slate-800 text-slate-200 focus:outline-none focus:border-emerald-500 text-xs"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                        Priority
-                      </label>
-                      <select
-                        value={activeTestCase.priority || "Medium"}
-                        onChange={async (e) => {
-                          const val = e.target.value;
-                          const updated = { ...activeTestCase, priority: val };
-                          setActiveTestCase(updated);
-                          setTestCases((prev) =>
-                            prev.map((c) => (c.id === updated.id ? updated : c))
-                          );
-                          try {
-                            await testingApi.update(activeTestCase.id, { priority: val });
-                            toast.success(`Priority set to ${val}`);
-                          } catch (err) {}
-                        }}
-                        className="w-full px-3 py-2 rounded-lg bg-[#0c1020] border border-slate-800 text-slate-200 focus:outline-none focus:border-emerald-500 text-xs cursor-pointer"
-                      >
-                        <option value="Critical">Critical</option>
-                        <option value="High">High</option>
-                        <option value="Medium">Medium</option>
-                        <option value="Low">Low</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  <div className="pt-4 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-500">
-                    <span>
-                      Created: {new Date(activeTestCase.created_at).toLocaleDateString()}
-                    </span>
-                    <button
-                      onClick={() => handleDeleteTestCase(activeTestCase.id)}
-                      className="px-3 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 font-bold transition-colors cursor-pointer"
-                    >
-                      Delete Test Case
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* 7. MODAL: CREATE NEW TEST CASE ("in the list add a new button called new test cases also ( to enter teh cjeck list) create") */}
       {showCreateModal && (
@@ -2459,7 +1416,7 @@ export default function TestingPage() {
       )}
 
       {/* 8. MODAL: LOG NEW RECORD (Execution Run) ("and add a button new records") */}
-      {showNewRecordModal && (recordTargetCase || activeTestCase) && (
+      {showNewRecordModal && recordTargetCase && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 animate-fade-in">
           <div
             onClick={() => setShowNewRecordModal(false)}
@@ -2474,7 +1431,7 @@ export default function TestingPage() {
                 <div>
                   <h3 className="text-sm font-black text-slate-100">Log Test Execution Record</h3>
                   <p className="text-[11px] text-slate-400 truncate max-w-sm">
-                    {(recordTargetCase || activeTestCase)?.title}
+                    {recordTargetCase.title}
                   </p>
                 </div>
               </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { notesApi, Note } from "../../services/api";
@@ -22,8 +22,17 @@ import {
   ArrowLeft,
   Maximize2,
   X,
-  Loader2
+  Loader2,
+  Calendar
 } from "lucide-react";
+
+function getTodayDateString(): string {
+  const d = new Date();
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
 import { toast, confirmAction, getErrorMessage, PageLoading, ErrorState } from "../../components/ui/feedback";
 
 export default function NotesPage() {
@@ -40,9 +49,15 @@ export default function NotesPage() {
   const [viewMode, setViewMode] = useState<"edit" | "preview">("edit");
   const [isFullScreen, setIsFullScreen] = useState(false);
   
+  // Collection & Date states
+  const [collections, setCollections] = useState<string[]>(["wow"]);
+  const [collectionFilter, setCollectionFilter] = useState<string>("wow");
+  const [dateFilterMode, setDateFilterMode] = useState<"today" | "all" | "custom">("today");
+  const [selectedDate, setSelectedDate] = useState<string>(() => getTodayDateString());
+  const lastFetchedKeyRef = useRef<string>("");
+
   // Filtering states
   const [categoryFilter, setCategoryFilter] = useState<"All" | "Personal" | "Work">("All");
-  const [collectionFilter, setCollectionFilter] = useState<string>("All");
   
   // Import Markdown states
   const [importFile, setImportFile] = useState<File | null>(null);
@@ -57,11 +72,94 @@ export default function NotesPage() {
 
   useEffect(() => {
     setMounted(true);
+
+    async function init() {
+      setLoading(true);
+      setError("");
+      let initialCol = "wow";
+      try {
+        const cols = await notesApi.getCollections();
+        if (cols && cols.length > 0) {
+          setCollections(cols);
+          initialCol = cols[0];
+          setCollectionFilter(initialCol);
+        } else {
+          setCollections(["wow"]);
+          setCollectionFilter("wow");
+        }
+      } catch (colErr) {
+        console.error("Failed to load collections", colErr);
+        setCollections(["wow"]);
+        setCollectionFilter("wow");
+      }
+
+      const todayStr = getTodayDateString();
+      const key = `${initialCol}|today|${todayStr}`;
+      lastFetchedKeyRef.current = key;
+
+      try {
+        const data = await notesApi.list({
+          collection_name: initialCol,
+          date: todayStr,
+        });
+        setNotes(data || []);
+        if (data && data.length > 0) {
+          selectNote(data[0]);
+        } else {
+          setSelectedNote(null);
+          setTitle("");
+          setContent("");
+        }
+      } catch (err) {
+        console.error("Failed to load initial notes", err);
+        setError(getErrorMessage(err, "Failed to load notes."));
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    init();
   }, []);
 
+  async function fetchNotes(targetCol: string, targetMode: "today" | "all" | "custom", targetDate: string) {
+    const dateParam = targetMode === "all" ? undefined : (targetMode === "today" ? getTodayDateString() : targetDate);
+    const key = `${targetCol}|${targetMode}|${dateParam || ""}`;
+    if (lastFetchedKeyRef.current === key) return;
+    lastFetchedKeyRef.current = key;
+
+    setLoading(true);
+    setError("");
+    try {
+      const data = await notesApi.list({
+        collection_name: targetCol,
+        date: dateParam,
+      });
+      setNotes(data || []);
+      if (data && data.length > 0) {
+        selectNote(data[0]);
+      } else {
+        setSelectedNote(null);
+        setTitle("");
+        setContent("");
+      }
+    } catch (err) {
+      console.error("Failed to load notes", err);
+      setError(getErrorMessage(err, "Failed to load notes."));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // When collection or date filter changes after mount, fetch from API
   useEffect(() => {
-    loadNotes();
-  }, []);
+    if (!lastFetchedKeyRef.current) return;
+    fetchNotes(collectionFilter, dateFilterMode, selectedDate);
+  }, [collectionFilter, dateFilterMode, selectedDate]);
+
+  function handleRetry() {
+    lastFetchedKeyRef.current = "";
+    fetchNotes(collectionFilter, dateFilterMode, selectedDate);
+  }
 
   useEffect(() => {
     if (isFullScreen) {
@@ -91,29 +189,12 @@ export default function NotesPage() {
     };
   }, [isFullScreen, title, content, category, collection, tags, selectedNote]);
 
-  async function loadNotes() {
-    setLoading(true);
-    setError("");
-    try {
-      const data = await notesApi.list();
-      setNotes(data || []);
-      if (data && data.length > 0 && !selectedNote) {
-        selectNote(data[0]);
-      }
-    } catch (err) {
-      console.error("Failed to load notes", err);
-      setError(getErrorMessage(err, "Failed to load notes."));
-    } finally {
-      setLoading(false);
-    }
-  }
-
   function selectNote(note: Note) {
     setSelectedNote(note);
     setTitle(note.title);
     setContent(note.content);
     setCategory(note.category || "Personal");
-    setCollection(note.collection_name || "");
+    setCollection(note.collection_name || collectionFilter || "wow");
     setTags(note.tags?.join(", ") || "");
     setIsEditing(false);
   }
@@ -134,12 +215,18 @@ export default function NotesPage() {
     try {
       if (selectedNote?.id) {
         const updated = await notesApi.update(selectedNote.id, noteData);
-        setNotes((prev) => prev.map((n) => (n.id === selectedNote.id ? updated : n)));
+        setNotes((prev) => {
+          const next = prev.map((n) => (n.id === selectedNote.id ? updated : n));
+          return next.sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime());
+        });
         setSelectedNote(updated);
         toast.success("Note updated successfully");
       } else {
         const created = await notesApi.create(noteData);
-        setNotes((prev) => [created, ...prev]);
+        if (created.collection_name && !collections.some(c => c.toLowerCase() === created.collection_name!.toLowerCase())) {
+          setCollections((prev) => [...prev, created.collection_name!]);
+        }
+        setNotes((prev) => [created, ...prev].sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime()));
         setSelectedNote(created);
         toast.success("Note created successfully");
       }
@@ -221,7 +308,7 @@ export default function NotesPage() {
     setTitle("Untitled Note");
     setContent("");
     setCategory("Personal");
-    setCollection("");
+    setCollection(collectionFilter || "wow");
     setTags("");
     setIsEditing(true);
     setViewMode("edit");
@@ -282,27 +369,21 @@ export default function NotesPage() {
 
   const tagList = tags.split(",").map(t => t.trim()).filter(Boolean);
 
-  // Derived state for collections and filtered notes
-  const collections = Array.from(new Set(notes.map((n) => n.collection_name).filter(Boolean))) as string[];
-
   const filteredNotes = notes.filter((note) => {
     if (categoryFilter !== "All" && note.category !== categoryFilter) {
-      return false;
-    }
-    if (collectionFilter !== "All" && note.collection_name !== collectionFilter) {
       return false;
     }
     return true;
   });
 
-  if (loading) {
+  if (loading && notes.length === 0) {
     return <PageLoading message="Loading workspace notes…" />;
   }
 
   if (error && notes.length === 0) {
     return (
       <div className="p-8 max-w-xl mx-auto">
-        <ErrorState message={error} onRetry={loadNotes} />
+        <ErrorState message={error} onRetry={handleRetry} />
       </div>
     );
   }
@@ -361,7 +442,7 @@ export default function NotesPage() {
           </div>
 
           {/* Filters Bar */}
-          <div className="p-3 border-b border-slate-800/60 bg-slate-950/10 space-y-2 shrink-0">
+          <div className="p-3 border-b border-slate-800/60 bg-slate-950/10 space-y-2.5 shrink-0">
             {/* Category Toggle: All / Personal / Work */}
             <div className="flex bg-slate-950/60 p-0.5 border border-slate-800/60 rounded-xl">
               <button
@@ -399,19 +480,87 @@ export default function NotesPage() {
               </button>
             </div>
 
-            {/* Collection Filter */}
-            <select
-              value={collectionFilter}
-              onChange={(e) => setCollectionFilter(e.target.value)}
-              className="w-full bg-[#05060f]/90 text-slate-350 text-[10px] uppercase font-bold tracking-wider px-2 py-1.5 rounded-xl border border-slate-800/80 focus:outline-none focus:border-emerald-500/40 cursor-pointer"
-            >
-              <option value="All">All Collections</option>
-              {collections.map((col) => (
-                <option key={col} value={col}>
-                  {col}
-                </option>
-              ))}
-            </select>
+            {/* Collection Dropdown - 'All' option removed, 1st collection selected by default */}
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                <span className="flex items-center gap-1">
+                  <Folder className="h-2.5 w-2.5 text-cyan-400" />
+                  <span>Collection</span>
+                </span>
+                <span className="text-slate-500 font-normal">{collections.length} available</span>
+              </div>
+              <select
+                value={collectionFilter}
+                onChange={(e) => setCollectionFilter(e.target.value)}
+                className="w-full bg-[#05060f]/90 text-slate-300 text-[10px] uppercase font-bold tracking-wider px-2 py-1.5 rounded-xl border border-slate-800/80 focus:outline-none focus:border-emerald-500/40 cursor-pointer"
+              >
+                {collections.map((col) => (
+                  <option key={col} value={col}>
+                    {col}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Date Filter: Today (default) / All / Custom Date Picker */}
+            <div className="space-y-1.5 pt-2 border-t border-slate-800/40">
+              <div className="flex items-center justify-between text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                <span className="flex items-center gap-1">
+                  <Calendar className="h-2.5 w-2.5 text-emerald-400" />
+                  <span>Date</span>
+                </span>
+                <span className="text-[9px] font-semibold text-emerald-400">
+                  {dateFilterMode === "today" ? "Today" : dateFilterMode === "all" ? "All Dates" : selectedDate}
+                </span>
+              </div>
+
+              <div className="flex bg-slate-950/60 p-0.5 border border-slate-800/60 rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDateFilterMode("today");
+                    setSelectedDate(getTodayDateString());
+                  }}
+                  className={`flex-1 py-1 rounded-lg text-[9px] font-bold uppercase tracking-wider transition-all ${
+                    dateFilterMode === "today"
+                      ? "bg-slate-900 text-emerald-400 border border-slate-800 shadow-sm"
+                      : "text-slate-450 hover:text-slate-200 border border-transparent"
+                  }`}
+                >
+                  Today
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDateFilterMode("all");
+                  }}
+                  className={`flex-1 py-1 rounded-lg text-[9px] font-bold uppercase tracking-wider transition-all ${
+                    dateFilterMode === "all"
+                      ? "bg-slate-900 text-emerald-400 border border-slate-800 shadow-sm"
+                      : "text-slate-450 hover:text-slate-200 border border-transparent"
+                  }`}
+                >
+                  All
+                </button>
+              </div>
+
+              <input
+                type="date"
+                value={selectedDate}
+                onChange={(e) => {
+                  if (e.target.value) {
+                    setSelectedDate(e.target.value);
+                    setDateFilterMode(e.target.value === getTodayDateString() ? "today" : "custom");
+                  }
+                }}
+                className={`w-full bg-[#05060f]/90 text-slate-300 text-[10px] font-medium px-2 py-1 rounded-xl border transition-all cursor-pointer ${
+                  dateFilterMode === "custom"
+                    ? "border-emerald-500/50 text-emerald-300 ring-1 ring-emerald-500/20"
+                    : "border-slate-800/80 focus:border-emerald-500/40"
+                }`}
+                title="Select specific date"
+              />
+            </div>
           </div>
 
           <div className="flex-1 overflow-y-auto p-2 space-y-1 custom-scrollbar">
@@ -457,15 +606,37 @@ export default function NotesPage() {
                       <span>{note.collection_name}</span>
                     </span>
                   )}
+                  {note.updated_at && (
+                    <span className="text-[9px] text-slate-500 font-mono ml-auto" title={`Updated: ${new Date(note.updated_at).toLocaleString()}`}>
+                      {new Date(note.updated_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                    </span>
+                  )}
                 </div>
               </div>
             ))}
             
             {filteredNotes.length === 0 && (
-              <div className="p-8 text-center text-slate-500 text-xs font-semibold">
-                {notes.length === 0 
-                  ? "No notes found. Create a new document to get started." 
-                  : "No notes match the filters."}
+              <div className="p-8 text-center text-slate-500 text-xs font-semibold space-y-2">
+                <p>
+                  {notes.length === 0 
+                    ? `No notes found in "${collectionFilter}"${
+                        dateFilterMode === "today" 
+                          ? " for today." 
+                          : dateFilterMode === "custom" 
+                          ? ` on ${selectedDate}.` 
+                          : "."
+                      }` 
+                    : "No notes match the category filter."}
+                </p>
+                {dateFilterMode !== "all" && notes.length === 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setDateFilterMode("all")}
+                    className="text-[10px] text-emerald-400 hover:text-emerald-300 underline uppercase tracking-wider font-bold"
+                  >
+                    View All Dates
+                  </button>
+                )}
               </div>
             )}
           </div>

@@ -123,9 +123,25 @@ export interface Note {
   created_at: string;
   updated_at: string;
 }
+export interface NoteListParams {
+  collection_name?: string;
+  date?: string;
+}
+
 export const notesApi = {
-  list: async () => {
-    const res = await api.get<Note[]>("/notes");
+  list: async (params?: NoteListParams) => {
+    const queryParams: Record<string, string> = {};
+    if (params?.collection_name) {
+      queryParams.collection_name = params.collection_name;
+    }
+    if (params?.date && params.date.toLowerCase() !== "all") {
+      queryParams.date = params.date;
+    }
+    const res = await api.get<Note[]>("/notes", { params: queryParams });
+    return res.data;
+  },
+  getCollections: async () => {
+    const res = await api.get<string[]>("/notes/collections");
     return res.data;
   },
   get: async (id: string) => {
