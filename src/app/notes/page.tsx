@@ -904,15 +904,6 @@ export default function NotesPage() {
           ref={fullScreenContainerRef}
           className="fixed inset-0 z-[999] bg-[#05060f] h-screen w-screen overflow-y-auto custom-scrollbar"
         >
-          {/* Note Counter Indicator (Centered Top) */}
-          {filteredNotes.length > 0 && (
-            <div className="fixed top-6 left-1/2 -translate-x-1/2 px-3.5 py-1.5 bg-slate-950/85 border border-slate-800 rounded-full text-[10px] font-bold uppercase tracking-wider text-slate-400 backdrop-blur-md z-[1000] flex items-center gap-2 shadow-xl">
-              <span className="text-emerald-400">{currentNoteIndex + 1}</span>
-              <span>of</span>
-              <span>{filteredNotes.length}</span>
-            </div>
-          )}
-
           {/* Minimal close control */}
           <button
             onClick={() => setIsFullScreen(false)}
@@ -955,7 +946,7 @@ export default function NotesPage() {
             <ChevronRight className="h-5 w-5 sm:h-6 sm:w-6 transition-transform group-hover:translate-x-0.5" />
           </button>
 
-          <div className="max-w-4xl mx-auto w-full px-16 sm:px-20 md:px-12 py-16 md:py-24">
+          <div className="max-w-6xl 2xl:max-w-7xl mx-auto w-full px-8 sm:px-16 md:px-24 py-12 md:py-20">
 
             {/* Document meta */}
             <div className="mb-10">
