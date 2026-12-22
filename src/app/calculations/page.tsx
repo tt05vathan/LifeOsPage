@@ -60,12 +60,10 @@ export default function CalculationsPage() {
     else if (!data) setLoading(true);
 
     try {
-      const params: any = {};
-      if (filterType !== "all") params.type = filterType;
-      const res = await calculationsApi.getCalculations(params);
+      const res = await calculationsApi.getCalculations(isManual ? { recalculate: true } : undefined);
       setData(res);
       if (isManual) {
-        toast.info("Synced with Firebase transactions");
+        toast.info("Synced & recalculated Firebase transactions");
       }
     } catch (err) {
       console.error("Failed to load Firebase transactions", err);
@@ -77,8 +75,23 @@ export default function CalculationsPage() {
   };
 
   useEffect(() => {
-    loadData();
-  }, [filterType]);
+    let active = true;
+    calculationsApi
+      .getCalculations()
+      .then((res) => {
+        if (active) setData(res);
+      })
+      .catch((err) => {
+        console.error("Failed to load Firebase transactions", err);
+        toast.error(getErrorMessage(err, "Failed to load Firebase transactions"));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Open Create Modal
   const handleOpenAdd = () => {
@@ -119,7 +132,19 @@ export default function CalculationsPage() {
 
     setSubmitting(true);
     const parsedAmount = parseFloat(amount) || 0.0;
-    const isoTimestamp = new Date(date).toISOString();
+    const originalDate = editingItem?.timestamp
+      ? (() => {
+          try {
+            return new Date(editingItem.timestamp).toISOString().split("T")[0];
+          } catch {
+            return "";
+          }
+        })()
+      : "";
+    const isoTimestamp =
+      editingItem && editingItem.timestamp && date === originalDate
+        ? editingItem.timestamp
+        : new Date(date).toISOString();
 
     try {
       if (editingItem) {
@@ -129,10 +154,10 @@ export default function CalculationsPage() {
           amount: parsedAmount,
           type,
           timestamp: isoTimestamp,
-          notes: notes.trim() || undefined
+          notes: notes.trim()
         };
         await calculationsApi.patchCalculation(editingItem.id, patchPayload);
-        toast.success("Transaction updated");
+        toast.success("Transaction updated & balance recalculated");
       } else {
         // POST
         const createPayload: CalculationCreateInput = {
@@ -170,7 +195,7 @@ export default function CalculationsPage() {
     setPendingDeleteId(tx.id);
     try {
       await calculationsApi.deleteCalculation(tx.id);
-      toast.success("Transaction deleted");
+      toast.success("Transaction deleted & balance recalculated");
       await loadData(false);
     } catch (err) {
       console.error("Failed to delete transaction", err);
@@ -181,13 +206,19 @@ export default function CalculationsPage() {
   };
 
   // Paginated and Filtered items
-  const allItems = data?.items || [];
-  const totalItems = allItems.length;
+  const allItems = useMemo(() => data?.items || [], [data]);
+  const filteredItems = useMemo(() => {
+    if (filterType === "all") return allItems;
+    return allItems.filter((item) => item.type?.toLowerCase() === filterType);
+  }, [allItems, filterType]);
+  const totalItems = filteredItems.length;
   const totalPages = Math.ceil(totalItems / limit) || 1;
+  const safePage = Math.min(page, totalPages);
+
   const paginatedItems = useMemo(() => {
-    const startIndex = (page - 1) * limit;
-    return allItems.slice(startIndex, startIndex + limit);
-  }, [allItems, page, limit]);
+    const startIndex = (safePage - 1) * limit;
+    return filteredItems.slice(startIndex, startIndex + limit);
+  }, [filteredItems, safePage, limit]);
 
   if (loading && !data) {
     return <PageLoading message="Connecting to Firebase billing & transactions..." />;
@@ -362,6 +393,7 @@ export default function CalculationsPage() {
                   <th className="py-3.5 px-4">Label</th>
                   <th className="py-3.5 px-4">Notes</th>
                   <th className="py-3.5 px-4 text-right">Amount</th>
+                  <th className="py-3.5 px-4 text-right">Balance</th>
                   <th className="py-3.5 px-5 text-center">Actions</th>
                 </tr>
               </thead>
@@ -416,6 +448,13 @@ export default function CalculationsPage() {
                         {tx.amount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </td>
 
+                      {/* Running Balance */}
+                      <td className="py-3.5 px-4 text-right font-semibold whitespace-nowrap text-xs text-slate-300">
+                        {typeof tx.balance_after === "number"
+                          ? `₹${tx.balance_after.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                          : "—"}
+                      </td>
+
                       {/* Actions */}
                       <td className="py-3.5 px-5 text-center whitespace-nowrap">
                         <div className="flex items-center justify-center gap-1">
@@ -452,19 +491,19 @@ export default function CalculationsPage() {
         {totalPages > 1 && (
           <div className="p-4 border-t border-slate-800/80 flex items-center justify-between">
             <div className="text-xs text-slate-500">
-              Page {page} of {totalPages}
+              Page {safePage} of {totalPages}
             </div>
             <div className="flex items-center gap-2">
               <button
-                onClick={() => setPage((p) => Math.max(p - 1, 1))}
-                disabled={page === 1}
+                onClick={() => setPage((p) => Math.max(Math.min(p, totalPages) - 1, 1))}
+                disabled={safePage === 1}
                 className="px-3 py-1.5 bg-slate-900 border border-slate-800/80 text-slate-400 hover:text-slate-200 disabled:opacity-30 rounded-lg text-[11px] font-bold uppercase transition cursor-pointer"
               >
                 Previous
               </button>
               <button
                 onClick={() => setPage((p) => Math.min(p + 1, totalPages))}
-                disabled={page === totalPages}
+                disabled={safePage === totalPages}
                 className="px-3 py-1.5 bg-slate-900 border border-slate-800/80 text-slate-400 hover:text-slate-200 disabled:opacity-30 rounded-lg text-[11px] font-bold uppercase transition cursor-pointer"
               >
                 Next

@@ -119,6 +119,7 @@ export interface NoteListItem {
   collection_name?: string;
   tags?: string[];
   is_favorite: boolean;
+  share_token?: string | null;
   created_at: string;
   updated_at: string;
   content?: string;
@@ -126,6 +127,17 @@ export interface NoteListItem {
 
 export interface Note extends NoteListItem {
   content: string;
+}
+
+export interface SharedNote {
+  id: string;
+  title: string;
+  content: string;
+  category?: string;
+  collection_name?: string;
+  tags?: string[];
+  created_at: string;
+  updated_at: string;
 }
 export interface NoteListParams {
   collection_name?: string;
@@ -173,6 +185,17 @@ export const notesApi = {
         "Content-Type": "multipart/form-data",
       },
     });
+    return res.data;
+  },
+  share: async (id: string) => {
+    const res = await api.post<{ share_token: string }>(`/notes/${id}/share`);
+    return res.data;
+  },
+  revokeShare: async (id: string) => {
+    await api.delete(`/notes/${id}/share`);
+  },
+  getShared: async (shareToken: string) => {
+    const res = await axios.get<SharedNote>(`${API_URL}/notes/shared/${encodeURIComponent(shareToken)}`);
     return res.data;
   },
 };
@@ -485,11 +508,12 @@ export interface ExpenseTransaction {
   id: string;
   type: "credit" | "debit";
   amount: number;
-  payer: "Me" | "Friend" | "Joint Account";
+  payer: "Vat" | "Sagar" | "Joint Account" | string;
   category: string;
   description?: string;
   date: string;
   created_at: string;
+  balance_after?: number;
 }
 export interface ExpenseSummary {
   total_credits: number;
@@ -521,6 +545,10 @@ export const expensesApi = {
   },
   create: async (data: Partial<ExpenseTransaction>) => {
     const res = await api.post<ExpenseTransaction>("/expenses", data);
+    return res.data;
+  },
+  update: async (id: string, data: Partial<ExpenseTransaction>) => {
+    const res = await api.patch<ExpenseTransaction>(`/expenses/${id}`, data);
     return res.data;
   },
   delete: async (id: string) => {
@@ -704,7 +732,7 @@ export interface CalculationUpdateInput {
 }
 
 export const calculationsApi = {
-  getCalculations: async (params?: { type?: string; sender?: string }) => {
+  getCalculations: async (params?: { type?: string; sender?: string; recalculate?: boolean }) => {
     const res = await api.get<CalculationListResponse>("/calculations", { params });
     return res.data;
   },

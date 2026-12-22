@@ -25,7 +25,9 @@ import {
   Maximize2,
   X,
   Loader2,
-  Calendar
+  Calendar,
+  Share2,
+  Check
 } from "lucide-react";
 
 function getTodayDateString(): string {
@@ -74,6 +76,8 @@ export default function NotesPage() {
   const fullScreenContainerRef = useRef<HTMLDivElement | null>(null);
   const [importingMarkdown, setImportingMarkdown] = useState(false);
   const [pendingNoteIds, setPendingNoteIds] = useState<Set<string>>(new Set());
+  const [sharingNote, setSharingNote] = useState(false);
+  const [copiedShareLink, setCopiedShareLink] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -413,7 +417,41 @@ export default function NotesPage() {
   // Entering fullscreen always drops into the read-only Live Canvas view
   function enterFullScreen() {
     setViewMode("preview");
+    setCopiedShareLink(false);
     setIsFullScreen(true);
+  }
+
+  async function handleShareNote() {
+    if (!selectedNote?.id) {
+      toast.error("Please save this note before sharing.");
+      return;
+    }
+    if (sharingNote) return;
+
+    setSharingNote(true);
+    try {
+      const { share_token } = await notesApi.share(selectedNote.id);
+      const shareUrl = `${window.location.origin}/share/${share_token}`;
+
+      setSelectedNote((prev) => (prev ? { ...prev, share_token } : prev));
+      setNotes((prev) =>
+        prev.map((n) => (n.id === selectedNote.id ? { ...n, share_token } : n))
+      );
+
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(shareUrl);
+        toast.success("Share link copied to clipboard!");
+      } else {
+        window.prompt("Copy your read-only share link:", shareUrl);
+      }
+
+      setCopiedShareLink(true);
+      setTimeout(() => setCopiedShareLink(false), 2500);
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Failed to generate share link."));
+    } finally {
+      setSharingNote(false);
+    }
   }
 
   async function handleImportMarkdown(e: React.FormEvent) {
@@ -904,15 +942,33 @@ export default function NotesPage() {
           ref={fullScreenContainerRef}
           className="fixed inset-0 z-[999] bg-[#05060f] h-screen w-screen overflow-y-auto custom-scrollbar"
         >
-          {/* Minimal close control */}
-          <button
-            onClick={() => setIsFullScreen(false)}
-            type="button"
-            className="fixed top-6 right-6 p-2.5 bg-slate-950/80 border border-slate-800 hover:border-slate-700 text-slate-400 hover:text-slate-100 rounded-xl transition-all active:scale-95 z-[1000] backdrop-blur-md"
-            title="Exit Reading Mode (Esc)"
-          >
-            <X className="h-4.5 w-4.5" />
-          </button>
+          {/* Top-right controls: Share + Close */}
+          <div className="fixed top-6 right-6 flex items-center gap-2 z-[1000]">
+            <button
+              onClick={handleShareNote}
+              disabled={sharingNote || !selectedNote?.id}
+              type="button"
+              className="px-3.5 py-2.5 bg-slate-950/80 border border-slate-800 hover:border-emerald-500/40 text-slate-300 hover:text-emerald-400 rounded-xl transition-all active:scale-95 backdrop-blur-md flex items-center gap-2 text-xs font-bold uppercase tracking-wider disabled:opacity-40 disabled:cursor-not-allowed"
+              title={selectedNote?.id ? "Generate & copy read-only share link" : "Save note first to share"}
+            >
+              {sharingNote ? (
+                <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />
+              ) : copiedShareLink ? (
+                <Check className="h-4 w-4 text-emerald-400" />
+              ) : (
+                <Share2 className="h-4 w-4" />
+              )}
+              <span>{copiedShareLink ? "Link Copied" : "Share"}</span>
+            </button>
+            <button
+              onClick={() => setIsFullScreen(false)}
+              type="button"
+              className="p-2.5 bg-slate-950/80 border border-slate-800 hover:border-slate-700 text-slate-400 hover:text-slate-100 rounded-xl transition-all active:scale-95 backdrop-blur-md"
+              title="Exit Reading Mode (Esc)"
+            >
+              <X className="h-4.5 w-4.5" />
+            </button>
+          </div>
 
           {/* Left Navigation Button */}
           <button

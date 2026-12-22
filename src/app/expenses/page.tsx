@@ -6,12 +6,15 @@ import { expensesApi, ExpenseTransaction, ExpenseSummary } from "../../services/
 import { 
   Plus, 
   Trash2, 
+  Edit2,
   ArrowLeft, 
   TrendingUp, 
+  TrendingDown,
   CreditCard, 
   User, 
   Users, 
-  Loader2 
+  Loader2,
+  X
 } from "lucide-react";
 import { 
   PageLoading, 
@@ -45,8 +48,9 @@ export default function ExpensesPage() {
     "July", "August", "September", "October", "November", "December"
   ];
   
-  // Add Transaction Form State
+  // Add / Edit Transaction Form State
   const [showAddModal, setShowAddModal] = useState(false);
+  const [editingTransaction, setEditingTransaction] = useState<ExpenseTransaction | null>(null);
   const [type, setType] = useState<"credit" | "debit">("debit");
   const [amount, setAmount] = useState("");
   const [payer, setPayer] = useState<string>("Joint Account");
@@ -57,39 +61,60 @@ export default function ExpensesPage() {
   // Filters
   const [filterType, setFilterType] = useState<"all" | "credit" | "debit">("all");
 
-  // Reset page to 1 when filters or date change
-  useEffect(() => {
-    setPage(1);
-  }, [currentYear, currentMonth, filterType, limit]);
-
   // Load data whenever month, filters, page, or limit changes
   useEffect(() => {
     loadData(currentYear, currentMonth, filterType, page, limit);
   }, [currentYear, currentMonth, filterType, page, limit]);
 
-  // Handle modal date prefill based on selected month
-  useEffect(() => {
-    if (showAddModal) {
-      const today = new Date();
-      if (today.getFullYear() === currentYear && today.getMonth() + 1 === currentMonth) {
-        setDate(today.toISOString().split("T")[0]);
-      } else {
-        const formattedMonth = currentMonth < 10 ? `0${currentMonth}` : `${currentMonth}`;
-        setDate(`${currentYear}-${formattedMonth}-01`);
+  function getDefaultModalDate() {
+    const today = new Date();
+    if (today.getFullYear() === currentYear && today.getMonth() + 1 === currentMonth) {
+      return today.toISOString().split("T")[0];
+    }
+    const formattedMonth = currentMonth < 10 ? `0${currentMonth}` : `${currentMonth}`;
+    return `${currentYear}-${formattedMonth}-01`;
+  }
+
+  function handleOpenAddModal() {
+    setEditingTransaction(null);
+    setType("debit");
+    setAmount("");
+    setPayer("Joint Account");
+    setCategory("Rent");
+    setDescription("");
+    setDate(getDefaultModalDate());
+    setShowAddModal(true);
+  }
+
+  function handleOpenEditModal(tx: ExpenseTransaction) {
+    setEditingTransaction(tx);
+    setType(tx.type);
+    setAmount(tx.amount.toString());
+    setPayer(tx.payer);
+    setCategory(tx.category);
+    setDescription(tx.description || "");
+    setDate(tx.date);
+    setShowAddModal(true);
+  }
+
+  function handleTypeChange(newType: "credit" | "debit") {
+    setType(newType);
+    if (newType === "credit") {
+      if (payer !== "Vat" && payer !== "Sagar") {
+        setPayer(payer === "Sagar (Personal)" ? "Sagar" : "Vat");
+      }
+      if (!["Salary Funding", "Room Funding (Auto)", "Other"].includes(category)) {
+        setCategory("Salary Funding");
+      }
+    } else {
+      if (payer !== "Joint Account" && payer !== "Vat (Personal)" && payer !== "Sagar (Personal)") {
+        setPayer("Joint Account");
+      }
+      if (!["Rent", "Groceries", "Food", "Curd", "Electricity", "Internet", "Water", "Other"].includes(category)) {
+        setCategory("Rent");
       }
     }
-  }, [showAddModal, currentYear, currentMonth]);
-
-  // Update default payer when type changes
-  useEffect(() => {
-    if (type === "credit") {
-      setPayer("Vat");
-      setCategory("Salary Funding");
-    } else {
-      setPayer("Joint Account");
-      setCategory("Rent");
-    }
-  }, [type]);
+  }
 
   async function loadData(
     y: number,
@@ -130,7 +155,7 @@ export default function ExpensesPage() {
     }
   }
 
-  async function handleCreateTransaction(e: React.FormEvent) {
+  async function handleSaveTransaction(e: React.FormEvent) {
     e.preventDefault();
     if (!amount || parseFloat(amount) <= 0) return;
 
@@ -145,28 +170,43 @@ export default function ExpensesPage() {
         }
       }
 
-      await expensesApi.create({
-        type,
-        amount: parseFloat(amount),
-        payer: apiPayer as any,
-        category,
-        description: description.trim() || undefined,
-        date
-      });
+      if (editingTransaction) {
+        await expensesApi.update(editingTransaction.id, {
+          type,
+          amount: parseFloat(amount),
+          payer: apiPayer,
+          category,
+          description: description.trim(),
+          date,
+        });
+        toast.success("Transaction updated & totals recalculated");
+      } else {
+        await expensesApi.create({
+          type,
+          amount: parseFloat(amount),
+          payer: apiPayer,
+          category,
+          description: description.trim() || undefined,
+          date
+        });
+        toast.success("Expense transaction logged successfully");
+      }
 
       setAmount("");
       setDescription("");
+      setEditingTransaction(null);
       setShowAddModal(false);
-      toast.success("Expense transaction logged successfully");
-      
-      if (page === 1) {
+
+      if (editingTransaction) {
+        await loadData(currentYear, currentMonth, filterType, page, limit);
+      } else if (page === 1) {
         await loadData(currentYear, currentMonth, filterType, 1, limit);
       } else {
         setPage(1);
       }
     } catch (err) {
-      console.error("Failed to create room transaction", err);
-      toast.error(getErrorMessage(err, "Failed to create transaction"));
+      console.error("Failed to save room transaction", err);
+      toast.error(getErrorMessage(err, "Failed to save transaction"));
     } finally {
       setCreatingTransaction(false);
     }
@@ -190,11 +230,11 @@ export default function ExpensesPage() {
     });
     try {
       await expensesApi.delete(id);
-      toast.success("Transaction deleted");
-      if (page === 1) {
-        await loadData(currentYear, currentMonth, filterType, 1, limit);
+      toast.success("Transaction deleted & totals recalculated");
+      if (transactions.length === 1 && page > 1) {
+        setPage(page - 1);
       } else {
-        setPage(1);
+        await loadData(currentYear, currentMonth, filterType, page, limit);
       }
     } catch (err) {
       console.error("Failed to delete transaction", err);
@@ -266,6 +306,7 @@ export default function ExpensesPage() {
               const [y, m] = e.target.value.split("-").map(Number);
               setCurrentYear(y);
               setCurrentMonth(m);
+              setPage(1);
             }}
             className="glass-input text-xs bg-[#05060f]/90 text-slate-300 focus:outline-none px-3 py-2.5 rounded-xl border border-slate-800/80 hover:border-slate-700 cursor-pointer font-semibold"
           >
@@ -289,7 +330,7 @@ export default function ExpensesPage() {
 
           {/* Add Transaction Button */}
           <button
-            onClick={() => setShowAddModal(true)}
+            onClick={handleOpenAddModal}
             className="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-[#05060f] font-bold rounded-xl text-xs uppercase tracking-wider transition-all flex items-center gap-1.5 shadow-lg shadow-emerald-500/10 active:scale-[0.98] cursor-pointer"
           >
             <Plus className="h-4.5 w-4.5" />
@@ -299,13 +340,17 @@ export default function ExpensesPage() {
       </div>
 
       {/* Statistics Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         {/* Joint Account Card */}
         <div className="glass-panel p-5 border border-slate-800/80 rounded-2xl flex items-center justify-between shadow-lg relative overflow-hidden group">
           <div className="space-y-1 z-10">
             <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Joint Balance</p>
             <h2 className="text-2xl font-black text-slate-100">₹{summary?.joint_account_balance?.toFixed(2) || "0.00"}</h2>
-            <p className="text-[10px] text-slate-400 font-medium">Available shared room cash</p>
+            <p className="text-[10px] text-slate-400 font-medium">
+              {summary && summary.net_balance_amount > 0
+                ? `${summary.net_balance_status} ₹${summary.net_balance_amount.toFixed(2)}`
+                : "Available shared room cash"}
+            </p>
           </div>
           <div className="h-10 w-10 bg-violet-500/10 border border-violet-500/20 text-violet-400 rounded-xl flex items-center justify-center shrink-0 z-10">
             <CreditCard className="h-5 w-5" />
@@ -316,11 +361,23 @@ export default function ExpensesPage() {
         <div className="glass-panel p-5 border border-slate-800/80 rounded-2xl flex items-center justify-between shadow-lg relative overflow-hidden group">
           <div className="space-y-1 z-10">
             <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Monthly Credits</p>
-            <h2 className="text-2xl font-black text-slate-100">₹{summary?.total_credits?.toFixed(2) || "0.00"}</h2>
-            <p className="text-[10px] text-emerald-400 font-bold">This Month's Funding</p>
+            <h2 className="text-2xl font-black text-emerald-400">₹{summary?.total_credits?.toFixed(2) || "0.00"}</h2>
+            <p className="text-[10px] text-emerald-400 font-bold">This Month&apos;s Funding</p>
           </div>
           <div className="h-10 w-10 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 rounded-xl flex items-center justify-center shrink-0 z-10">
             <TrendingUp className="h-5 w-5" />
+          </div>
+        </div>
+
+        {/* Total Debits Card */}
+        <div className="glass-panel p-5 border border-slate-800/80 rounded-2xl flex items-center justify-between shadow-lg relative overflow-hidden group">
+          <div className="space-y-1 z-10">
+            <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Monthly Debits</p>
+            <h2 className="text-2xl font-black text-rose-400">₹{summary?.total_debits?.toFixed(2) || "0.00"}</h2>
+            <p className="text-[10px] text-rose-400/90 font-bold">This Month&apos;s Spending</p>
+          </div>
+          <div className="h-10 w-10 bg-rose-500/10 border border-rose-500/20 text-rose-400 rounded-xl flex items-center justify-center shrink-0 z-10">
+            <TrendingDown className="h-5 w-5" />
           </div>
         </div>
 
@@ -329,7 +386,7 @@ export default function ExpensesPage() {
           <div className="space-y-1 z-10">
             <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Vat Monthly Credits</p>
             <h2 className="text-2xl font-black text-slate-100">₹{summary?.credits_by_me?.toFixed(2) || "0.00"}</h2>
-            <p className="text-[10px] text-slate-400 font-medium">Vat's contribution</p>
+            <p className="text-[10px] text-slate-400 font-medium">Vat&apos;s contribution</p>
           </div>
           <div className="h-10 w-10 bg-emerald-500/15 border border-emerald-500/25 text-emerald-400 rounded-xl flex items-center justify-center shrink-0 z-10">
             <User className="h-5 w-5" />
@@ -341,7 +398,7 @@ export default function ExpensesPage() {
           <div className="space-y-1 z-10">
             <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Sagar Monthly Credits</p>
             <h2 className="text-2xl font-black text-slate-100">₹{summary?.credits_by_friend?.toFixed(2) || "0.00"}</h2>
-            <p className="text-[10px] text-slate-400 font-medium">Sagar's contribution</p>
+            <p className="text-[10px] text-slate-400 font-medium">Sagar&apos;s contribution</p>
           </div>
           <div className="h-10 w-10 bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 rounded-xl flex items-center justify-center shrink-0 z-10">
             <Users className="h-5 w-5" />
@@ -356,7 +413,7 @@ export default function ExpensesPage() {
           {/* Tabs */}
           <div className="flex gap-1.5 bg-slate-950/40 p-1 border border-slate-800/60 rounded-xl w-full sm:w-auto">
             <button
-              onClick={() => setFilterType("all")}
+              onClick={() => { setFilterType("all"); setPage(1); }}
               className={`flex-1 sm:flex-none px-4 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer ${
                 filterType === "all"
                   ? "bg-slate-900 text-emerald-400 border border-slate-800"
@@ -366,7 +423,7 @@ export default function ExpensesPage() {
               All Logs
             </button>
             <button
-              onClick={() => setFilterType("credit")}
+              onClick={() => { setFilterType("credit"); setPage(1); }}
               className={`flex-1 sm:flex-none px-4 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer ${
                 filterType === "credit"
                   ? "bg-slate-900 text-emerald-400 border border-slate-800"
@@ -376,7 +433,7 @@ export default function ExpensesPage() {
               Credits (Funding)
             </button>
             <button
-              onClick={() => setFilterType("debit")}
+              onClick={() => { setFilterType("debit"); setPage(1); }}
               className={`flex-1 sm:flex-none px-4 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer ${
                 filterType === "debit"
                   ? "bg-slate-900 text-emerald-400 border border-slate-800"
@@ -391,7 +448,7 @@ export default function ExpensesPage() {
               <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Per Page:</span>
               <select
                 value={limit}
-                onChange={(e) => setLimit(Number(e.target.value))}
+                onChange={(e) => { setLimit(Number(e.target.value)); setPage(1); }}
                 className="glass-input text-[10px] bg-[#05060f]/90 text-slate-350 focus:outline-none px-2 py-1 rounded-lg border border-slate-800/80 hover:border-slate-700 cursor-pointer font-bold"
               >
                 <option value={5}>5</option>
@@ -430,6 +487,7 @@ export default function ExpensesPage() {
                   <th className="py-3.5 px-4">Category</th>
                   <th className="py-3.5 px-4">Description</th>
                   <th className="py-3.5 px-4 text-right">Amount</th>
+                  <th className="py-3.5 px-4 text-right">Balance</th>
                   <th className="py-3.5 px-5 text-center">Actions</th>
                 </tr>
               </thead>
@@ -462,19 +520,31 @@ export default function ExpensesPage() {
                     }`}>
                       {tx.type === "credit" ? "+" : "-"}₹{tx.amount.toFixed(2)}
                     </td>
+                    <td className="py-3.5 px-4 text-right font-semibold whitespace-nowrap text-xs text-slate-300">
+                      {typeof tx.balance_after === "number" ? `₹${tx.balance_after.toFixed(2)}` : "—"}
+                    </td>
                     <td className="py-3.5 px-5 text-center whitespace-nowrap">
-                      <button
-                        onClick={() => handleDeleteTransaction(tx.id)}
-                        disabled={pendingDeleteTransactionIds.has(tx.id)}
-                        className="p-1.5 border border-transparent hover:border-slate-800 text-slate-600 hover:text-rose-455 hover:bg-rose-950/10 rounded-xl transition-all disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
-                        title="Delete Log"
-                      >
-                        {pendingDeleteTransactionIds.has(tx.id) ? (
-                          <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />
-                        ) : (
-                          <Trash2 className="h-4 w-4" />
-                        )}
-                      </button>
+                      <div className="flex items-center justify-center gap-1">
+                        <button
+                          onClick={() => handleOpenEditModal(tx)}
+                          className="p-1.5 border border-transparent hover:border-slate-800 text-slate-500 hover:text-blue-400 hover:bg-blue-500/10 rounded-xl transition-all cursor-pointer"
+                          title="Edit Transaction"
+                        >
+                          <Edit2 className="h-4 w-4" />
+                        </button>
+                        <button
+                          onClick={() => handleDeleteTransaction(tx.id)}
+                          disabled={pendingDeleteTransactionIds.has(tx.id)}
+                          className="p-1.5 border border-transparent hover:border-slate-800 text-slate-600 hover:text-rose-455 hover:bg-rose-950/10 rounded-xl transition-all disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+                          title="Delete Log"
+                        >
+                          {pendingDeleteTransactionIds.has(tx.id) ? (
+                            <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />
+                          ) : (
+                            <Trash2 className="h-4 w-4" />
+                          )}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -539,23 +609,39 @@ export default function ExpensesPage() {
         )}
       </div>
 
-      {/* Add Transaction Modal */}
+      {/* Add / Edit Transaction Modal */}
       {showAddModal && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fade-in-up">
           <div className="w-full max-w-md bg-[#090b16]/95 border border-slate-800 p-6 rounded-2xl shadow-2xl shadow-black/85 backdrop-blur-xl">
-            <h2 className="text-sm font-bold uppercase tracking-wider text-slate-200 mb-4 flex items-center gap-2">
-              <Plus className="h-4.5 w-4.5 text-emerald-400" />
-              <span>Log Room Transaction</span>
-            </h2>
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-sm font-bold uppercase tracking-wider text-slate-200 flex items-center gap-2">
+                {editingTransaction ? (
+                  <Edit2 className="h-4.5 w-4.5 text-emerald-400" />
+                ) : (
+                  <Plus className="h-4.5 w-4.5 text-emerald-400" />
+                )}
+                <span>{editingTransaction ? "Edit Room Transaction" : "Log Room Transaction"}</span>
+              </h2>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAddModal(false);
+                  setEditingTransaction(null);
+                }}
+                className="text-slate-400 hover:text-slate-200 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
 
-            <form onSubmit={handleCreateTransaction} className="space-y-4">
+            <form onSubmit={handleSaveTransaction} className="space-y-4">
               {/* Type Selection */}
               <div>
                 <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Transaction Type</label>
                 <div className="grid grid-cols-2 gap-2 bg-slate-950/40 p-1 border border-slate-800/60 rounded-xl">
                   <button
                     type="button"
-                    onClick={() => setType("debit")}
+                    onClick={() => handleTypeChange("debit")}
                     className={`py-2 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer ${
                       type === "debit"
                         ? "bg-slate-900 text-emerald-400 border border-slate-800"
@@ -566,7 +652,7 @@ export default function ExpensesPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setType("credit")}
+                    onClick={() => handleTypeChange("credit")}
                     className={`py-2 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer ${
                       type === "credit"
                         ? "bg-slate-900 text-emerald-400 border border-slate-800"
@@ -644,6 +730,7 @@ export default function ExpensesPage() {
                     {type === "credit" ? (
                       <>
                         <option value="Salary Funding">Salary Funding</option>
+                        <option value="Room Funding (Auto)">Room Funding (Auto)</option>
                         <option value="Other">Other Deposit</option>
                       </>
                     ) : (
@@ -678,7 +765,10 @@ export default function ExpensesPage() {
               <div className="flex justify-end gap-2 pt-2 text-xs">
                 <button
                   type="button"
-                  onClick={() => setShowAddModal(false)}
+                  onClick={() => {
+                    setShowAddModal(false);
+                    setEditingTransaction(null);
+                  }}
                   className="px-4 py-2 bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200 rounded-xl transition-all cursor-pointer"
                 >
                   Cancel
@@ -691,10 +781,10 @@ export default function ExpensesPage() {
                   {creatingTransaction ? (
                     <span className="inline-flex items-center gap-2">
                       <Loader2 className="h-4 w-4 animate-spin" />
-                      Posting...
+                      {editingTransaction ? "Updating..." : "Posting..."}
                     </span>
                   ) : (
-                    "Post Transaction"
+                    editingTransaction ? "Update Transaction" : "Post Transaction"
                   )}
                 </button>
               </div>
