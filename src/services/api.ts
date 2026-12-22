@@ -1,5 +1,8 @@
-import axios from "axios";
+import axios, { AxiosRequestConfig, AxiosResponse } from "axios";
 import { useAuthStore } from "../stores/auth";
+
+const GET_STALL_TIMEOUT_MS = 2000;
+const DIRECT_RETRY_TIMEOUT_MS = 15000;
 
 function resolveApiUrl(): string {
   const envUrl = process.env.NEXT_PUBLIC_API_URL?.trim();
@@ -31,10 +34,23 @@ function resolveApiUrl(): string {
     return envUrl;
   }
 
-  return "http://localhost:8001";
+  return "http://127.0.0.1:8001";
+}
+
+function resolveDirectBackendUrl(baseUrl: string): string {
+  const envDirect = process.env.NEXT_PUBLIC_BACKEND_URL?.trim();
+  if (envDirect) {
+    return envDirect;
+  }
+  // Prefer 127.0.0.1 over localhost on Windows to avoid IPv6 (::1) connection stalls
+  if (baseUrl.includes("://localhost")) {
+    return baseUrl.replace("://localhost", "://127.0.0.1");
+  }
+  return baseUrl;
 }
 
 export const API_URL = resolveApiUrl();
+export const DIRECT_BACKEND_URL = resolveDirectBackendUrl(API_URL);
 
 export const api = axios.create({
   baseURL: API_URL,
@@ -66,6 +82,67 @@ api.interceptors.response.use(
   }
 );
 
+// Deduplicate concurrent identical GET requests and cancel/retry directly against the backend after 2s
+const inFlightGets = new Map<string, Promise<AxiosResponse<unknown>>>();
+const rawApiGet = api.get.bind(api);
+
+function buildGetDedupKey(url: string, config?: AxiosRequestConfig): string {
+  const token = useAuthStore.getState().token || "";
+  const params = config?.params ? JSON.stringify(config.params) : "";
+  return `${token}|${url}|${params}`;
+}
+
+api.get = function fastGet<T = unknown, R = AxiosResponse<T>, D = unknown>(
+  url: string,
+  config?: AxiosRequestConfig<D>
+): Promise<R> {
+  // Respect caller-provided AbortSignal or explicit custom timeout
+  if (config?.signal || config?.timeout) {
+    return rawApiGet<T, R, D>(url, config);
+  }
+
+  const dedupKey = buildGetDedupKey(url, config);
+  const existing = inFlightGets.get(dedupKey);
+  if (existing) {
+    return existing as Promise<R>;
+  }
+
+  const runGet = async (): Promise<AxiosResponse<T>> => {
+    const controller = new AbortController();
+    let timedOutAt2s = false;
+    const stallTimer = setTimeout(() => {
+      timedOutAt2s = true;
+      controller.abort();
+    }, GET_STALL_TIMEOUT_MS);
+
+    try {
+      return await rawApiGet<T, AxiosResponse<T>, D>(url, {
+        ...config,
+        signal: controller.signal,
+      });
+    } catch (err) {
+      if (timedOutAt2s && axios.isCancel(err)) {
+        // Stalled/queued >2s: cancel and call backend server directly on a fresh connection
+        return await rawApiGet<T, AxiosResponse<T>, D>(url, {
+          ...config,
+          baseURL: DIRECT_BACKEND_URL,
+          timeout: DIRECT_RETRY_TIMEOUT_MS,
+        });
+      }
+      throw err;
+    } finally {
+      clearTimeout(stallTimer);
+    }
+  };
+
+  const promise = runGet().finally(() => {
+    inFlightGets.delete(dedupKey);
+  });
+
+  inFlightGets.set(dedupKey, promise as Promise<AxiosResponse<unknown>>);
+  return promise as Promise<R>;
+};
+
 export default api;
 
 // Authentication APIs
@@ -89,13 +166,26 @@ export interface UserProfile {
   role: string;
   created_at: string;
 }
+let cachedProfile: { token: string | null; data: UserProfile; fetchedAt: number } | null = null;
+const PROFILE_CACHE_TTL_MS = 60_000;
+
 export const userApi = {
   getProfile: async () => {
+    const token = useAuthStore.getState().token;
+    if (
+      cachedProfile &&
+      cachedProfile.token === token &&
+      Date.now() - cachedProfile.fetchedAt < PROFILE_CACHE_TTL_MS
+    ) {
+      return cachedProfile.data;
+    }
     const res = await api.get<UserProfile>("/users/me");
+    cachedProfile = { token, data: res.data, fetchedAt: Date.now() };
     return res.data;
   },
   updateProfile: async (data: Partial<UserProfile>) => {
     const res = await api.put<UserProfile>("/users/me", data);
+    cachedProfile = { token: useAuthStore.getState().token, data: res.data, fetchedAt: Date.now() };
     return res.data;
   },
   listUsers: async () => {
