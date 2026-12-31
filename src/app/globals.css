@@ -450,6 +450,23 @@ body.notes-fullscreen main {
   background-color: rgba(110, 118, 129, 0.08) !important;
 }
 
+/* Prevent markdown preview typography rules from clipping Mermaid SVG labels */
+.obsidian-preview .mermaid-svg-container p,
+.mermaid-svg-container p {
+  margin: 0 !important;
+  line-height: 1.3 !important;
+}
+
+.mermaid-svg-container svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.mermaid-svg-container .edgeLabel foreignObject,
+.mermaid-svg-container .label foreignObject {
+  overflow: visible !important;
+}
+
 
 
 

@@ -116,7 +116,7 @@ export function MermaidDiagram({ code }: { code: string }) {
 
   return (
     <div
-      className="mermaid-svg-container my-6 bg-slate-950/50 p-6 border border-slate-800 rounded-xl flex justify-center overflow-x-auto shadow-inner"
+      className="mermaid-svg-container not-prose my-6 bg-slate-950/50 p-6 border border-slate-800 rounded-xl flex justify-center overflow-x-auto shadow-inner"
       dangerouslySetInnerHTML={{ __html: svg }}
     />
   );
