@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { knowledgeApi, Note, notesApi } from "../../services/api";
 import ReactMarkdown from "react-markdown";
+import { mermaidMarkdownComponents } from "../../components/ui/MermaidDiagram";
 import {
   Folder,
   Terminal,
@@ -467,7 +468,7 @@ export default function KnowledgeVaultPage() {
                 />
               ) : (
                 <div className="w-full h-full p-6 overflow-y-auto prose prose-invert max-w-none text-slate-300 text-xs md:text-sm leading-relaxed custom-scrollbar">
-                  <ReactMarkdown>{content || "*No content written. Click Editor tab to begin.*"}</ReactMarkdown>
+                  <ReactMarkdown components={mermaidMarkdownComponents}>{content || "*No content written. Click Editor tab to begin.*"}</ReactMarkdown>
                 </div>
               )}
             </div>

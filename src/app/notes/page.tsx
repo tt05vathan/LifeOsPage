@@ -7,6 +7,7 @@ import { notesApi, Note, NoteListItem } from "../../services/api";
 import { downloadTextFile } from "../../lib/download";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { mermaidMarkdownComponents } from "../../components/ui/MermaidDiagram";
 import { 
   Star, 
   Trash2, 
@@ -923,7 +924,7 @@ export default function NotesPage() {
                     />
                   ) : (
                     <div className="obsidian-preview w-full h-full overflow-y-auto prose prose-invert max-w-none text-slate-300 leading-relaxed custom-scrollbar transition-all text-xs md:text-sm p-6">
-                      <ReactMarkdown remarkPlugins={[remarkGfm]}>{content || "*No content written. Click Editor tab to begin.*"}</ReactMarkdown>
+                      <ReactMarkdown remarkPlugins={[remarkGfm]} components={mermaidMarkdownComponents}>{content || "*No content written. Click Editor tab to begin.*"}</ReactMarkdown>
                     </div>
                   )}
                 </div>
@@ -1036,7 +1037,7 @@ export default function NotesPage() {
                   <span className="text-sm font-semibold">Loading note content...</span>
                 </div>
               ) : (
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                <ReactMarkdown remarkPlugins={[remarkGfm]} components={mermaidMarkdownComponents}>
                   {content || "*No content written yet.*"}
                 </ReactMarkdown>
               )}

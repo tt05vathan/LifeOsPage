@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { mermaidMarkdownComponents } from "../../../components/ui/MermaidDiagram";
 import { Folder, Tag, Loader2, Lock, FileText } from "lucide-react";
 import { notesApi, SharedNote } from "../../../services/api";
 
@@ -112,7 +113,7 @@ export default function SharedNotePage() {
 
         {/* Reading content */}
         <div className="obsidian-preview prose prose-invert prose-lg max-w-none text-slate-300 leading-loose text-base md:text-lg [&_pre]:overflow-x-auto [&_pre]:max-w-full [&_code]:whitespace-pre">
-          <ReactMarkdown remarkPlugins={[remarkGfm]}>
+          <ReactMarkdown remarkPlugins={[remarkGfm]} components={mermaidMarkdownComponents}>
             {note.content || "*No content written yet.*"}
           </ReactMarkdown>
         </div>

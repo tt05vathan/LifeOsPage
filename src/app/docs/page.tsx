@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { mermaidMarkdownComponents } from "../../components/ui/MermaidDiagram";
 import {
   ArrowLeft,
   ChevronDown,
@@ -787,7 +788,7 @@ export default function LocalDocsPage() {
                         </div>
                       ) : (
                         <div className="obsidian-preview w-full h-full overflow-y-auto prose prose-invert max-w-none text-slate-300 leading-relaxed custom-scrollbar transition-all text-xs md:text-sm p-6 [&_pre]:overflow-x-auto [&_pre]:max-w-full">
-                          <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                          <ReactMarkdown remarkPlugins={[remarkGfm]} components={mermaidMarkdownComponents}>
                             {content || "*This markdown file is empty.*"}
                           </ReactMarkdown>
                         </div>
@@ -899,7 +900,7 @@ export default function LocalDocsPage() {
                     <span className="text-sm font-semibold">Reading file from disk...</span>
                   </div>
                 ) : (
-                  <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                  <ReactMarkdown remarkPlugins={[remarkGfm]} components={mermaidMarkdownComponents}>
                     {content || "*This markdown file is empty.*"}
                   </ReactMarkdown>
                 )}
